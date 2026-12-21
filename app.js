@@ -226,7 +226,7 @@
         S.kRealized += kVal - h.invested;
         delete S.holdings[s.code];
         S.trades.push({ t: 'sell', code: s.code, amt: Math.round(val), price, at: Date.now() });
-        toast(s.name + ' 팔았어요 · ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')');
+        toast(s.name + ' 매도했어요 · ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')');
         track('swipe', { code: s.code, dir: 'sell', ret: Math.round((val / h.invested - 1) * 1000) / 10 });
       } else {
         toast(s.name + ' 계속 들고 갈게요');
@@ -250,7 +250,7 @@
           S.investedEver += amt;
           S.trades.push({ t: 'buy', code: s.code, amt, price, at: Date.now() });
           if (S.trades.length > 300) S.trades = S.trades.slice(-300);
-          toast('샀다! ' + s.name + ' ' + man(amt) + '어치 · ' + fillNote(price));
+          toast('매수 완료! ' + s.name + ' ' + man(amt) + '어치 · ' + fillNote(price));
           if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
           track('swipe', { code: s.code, dir: 'buy', disc: !!cur.disc, round: S.round, style: s.style });
         }
@@ -303,7 +303,7 @@
   function chart(p) {
     const { per, closes, dates } = periodSeries(p);
     if (closes.length < 2) return '';
-    const W = 310, H = 132, L = 2, R = 262, T = 8, B = 112;
+    const W = 330, H = 116, L = 0, R = 330, T = 14, B = 97;
     let mn = Math.min(...closes), mx = Math.max(...closes);
     if (mx === mn) { mx += 1; mn -= 1; }
     const pad = (mx - mn) * 0.08; mn -= pad; mx += pad;
@@ -316,7 +316,7 @@
     let g = '';
     [mx - pad, (mx + mn) / 2, mn + pad].forEach((v) => {
       const y = Y(v).toFixed(1);
-      g += `<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="#EDEDE8" stroke-width="1"/><text x="${R + 6}" y="${(+y + 3.5).toFixed(1)}" font-size="10.5" fill="#6A707B">${axisPrice(v)}</text>`;
+      g += `<text x="${R - 2}" y="${(+y - 4).toFixed(1)}" font-size="10.5" fill="#6A707B" text-anchor="end" stroke="#fff" stroke-width="3" paint-order="stroke">${axisPrice(v)}</text>`;
     });
     if (dates.length === closes.length) {
       const ticks = 4;
@@ -333,7 +333,30 @@
     const label = per.label + ' 주가 흐름, ' + pct(r) + ', 최고 ' + priceTxt(Math.max(...closes)) + ', 최저 ' + priceTxt(Math.min(...closes));
     const chips = PERIODS.map((x) => `<button type="button" class="pchip" data-act="period" data-v="${x.id}" aria-pressed="${x.id === per.id}">${x.label}</button>`).join('');
     return `<div class="chart-head"><div class="pchips" role="group" aria-label="차트 기간">${chips}</div><span class="pret num" style="color:${color}">${per.label} ${pct(r)}</span></div>
-      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}<polygon points="${area}" fill="${color}" opacity="0.07"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(closes.length - 1).toFixed(1)}" cy="${Y(last).toFixed(1)}" r="3" fill="${color}"/></svg>`;
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><polygon points="${area}" fill="${color}" opacity="0.07"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(closes.length - 1).toFixed(1)}" cy="${Y(last).toFixed(1)}" r="3" fill="${color}"/>${g}</svg>`;
+  }
+
+  function insightHTML(p) {
+    const c = p.closes;
+    const tail = c.slice(-61);
+    const rets = [];
+    for (let i = 1; i < tail.length; i++) rets.push(Math.abs(tail[i] / tail[i - 1] - 1) * 100);
+    const avgMove = rets.length ? rets.reduce((a, b) => a + b, 0) / rets.length : 0;
+    const mood = avgMove < 1 ? ['잔잔한 편', '#2E7D5B'] : avgMove < 2.2 ? ['보통', '#8A6100'] : ['출렁이는 편', '#B3261E'];
+    const lo = p.low52, hi = p.high52;
+    const posPct = hi > lo ? Math.max(0, Math.min(100, ((p.last - lo) / (hi - lo)) * 100)) : 50;
+    const fromHigh = hi ? (p.last / hi - 1) * 100 : 0;
+    const fromLow = lo ? (p.last / lo - 1) * 100 : 0;
+    const where = fromHigh > -3 ? '1년 중 가장 비싼 구간이에요'
+      : posPct < 20 ? '1년 중 싼 구간이에요'
+      : '최고가보다 ' + Math.abs(fromHigh).toFixed(0) + '% 낮아요';
+    return `<div class="insight">
+      <div class="range">
+        <div class="irow"><span>1년 가격대 속 지금</span><b>${esc(where)}</b></div>
+        <div class="range-line num"><span>${axisPrice(lo)}</span><div class="range-bar" aria-hidden="true"><i style="left:${posPct.toFixed(0)}%"></i></div><span>${axisPrice(hi)}</span></div>
+        <div class="irow"><span>하루 평균 움직임</span><b class="num">±${avgMove.toFixed(1)}% <em style="color:${mood[1]}">${mood[0]}</em></b></div>
+      </div>
+    </div>`;
   }
 
   function cardHTML(cur) {
@@ -351,7 +374,7 @@
     }
     let bottom = '';
     if (!cur.hold) {
-      bottom += `<div class="hl-title">Investment Highlight</div>${s.hl.map((t) => `<div class="hl">${esc(t)}</div>`).join('')}`;
+      bottom += `<div class="hl-title">Investment Highlight</div>${s.hl.map((t) => `<div class="hl">${esc(t)}</div>`).join('')}${insightHTML(p)}`;
       const c = CROWD[s.code];
       if (c && c[0] >= 5) {
         const bp = Math.round((c[1] / c[0]) * 100);
@@ -359,8 +382,8 @@
       }
     }
     const stamps = cur.hold
-      ? '<div class="stamp r" style="color:#16181D">팔았다</div><div class="stamp l">보류</div>'
-      : '<div class="stamp r">샀다!</div><div class="stamp l">패스</div>';
+      ? '<div class="stamp r" style="color:#16181D">매도</div><div class="stamp l">보류</div>'
+      : '<div class="stamp r">매수</div><div class="stamp l">패스</div>';
     if (view.flipCode !== s.code) view.flipped = false;
     const h = S.holdings[s.code];
     const back = `<div class="face back" aria-hidden="${!view.flipped}">
@@ -378,7 +401,6 @@
       ${chart(p)}
       <div class="price-row num"><span class="p">${priceTxt(p.last)}</span><span class="c" style="color:${color}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘 · 지연 시세' : '마지막 종가'}</span></div>
       ${bottom}
-      <p class="small flip-hint">탭하면 뒤집어서 자세히 볼 수 있어요</p>
     </div>${back}</div>
       ${stamps}
     </div>`;
@@ -403,7 +425,7 @@
     if (cur && cur.hold) {
       head = `<div class="deck-head"><span>보유종목 먼저 확인해요 · ${S.holdTotal - S.holdQueue.length + 1}/${S.holdTotal}</span><button type="button" class="chip-btn" data-act="skipHolds">넘기기</button></div>`;
     } else {
-      head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">한 번에 ${man(CFG.buyAmount)}어치</span></div>`;
+      head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">카드를 탭하면 자세히 · ${man(CFG.buyAmount)}씩</span></div>`;
     }
     let stage;
     if (cur) {
@@ -414,8 +436,8 @@
     }
     const actions = cur
       ? `<div class="actions">
-          <button type="button" class="act" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}">${cur.hold ? '보류' : '패스'}</button>
-          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}">${cur.hold ? '팔았다' : '샀다!'}</button>
+          <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}">${cur.hold ? '보류' : '패스'}</button>
+          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}">${cur.hold ? '매도' : '매수'}</button>
         </div>`
       : '<div style="height:12px"></div>';
     return `<div class="deck-wrap">${head}<div class="stage">${stage}</div>${actions}</div>`;
@@ -494,7 +516,7 @@
       html = `<main class="screen">
         <div class="brand">${logo(36)}Jupick</div>
         <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:18px">
-          <div class="hero" aria-hidden="true"><div class="back"></div><div class="front"><svg width="140" height="60" viewBox="0 0 140 60"><polyline points="0,50 20,44 40,47 60,30 80,34 100,18 120,22 140,6" fill="none" stroke="#CC0000" stroke-width="3" stroke-linejoin="round"/></svg>오른쪽으로 넘기면 샀다!</div></div>
+          <div class="hero" aria-hidden="true"><div class="back"></div><div class="front"><svg width="140" height="60" viewBox="0 0 140 60"><polyline points="0,50 20,44 40,47 60,30 80,34 100,18 120,22 140,6" fill="none" stroke="#CC0000" stroke-width="3" stroke-linejoin="round"/></svg>오른쪽으로 넘기면 매수!</div></div>
           <h1>주식, 넘기면서<br>골라보세요</h1>
           <p class="lead">매일 받는 가상머니로 사고팔아 보고, 내 감이 코스피보다 나은지 확인해요. 진짜 돈은 안 들어요.</p>
         </div>
@@ -526,7 +548,7 @@
         <div style="display:flex;flex-direction:column;gap:8px"><p class="lead">오늘 받을 가상머니</p><div class="big-money num">${won(daily())}</div>
         <p class="lead">매일 들어오고, 안 쓴 돈은 사라지지 않고 계속 쌓여요.</p></div>
         <div class="grow" style="display:flex;flex-direction:column;gap:12px">
-          <div class="how"><div class="ic red"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#CC0000" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div><div><b>오른쪽으로 넘기면 샀다</b><span>가상머니 ${man(CFG.buyAmount)}어치를 바로 사요</span></div></div>
+          <div class="how"><div class="ic red"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#CC0000" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div><div><b>오른쪽으로 넘기면 매수</b><span>가상머니 ${man(CFG.buyAmount)}어치를 바로 사요</span></div></div>
           <div class="how"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A3F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></div><div><b>왼쪽으로 넘기면 패스</b><span>관심 없으면 넘겨요</span></div></div>
           <div class="how"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A3F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="4" width="10" height="15" rx="2"/><path d="M19 8v10a2 2 0 0 1-2 2H9"/></svg></div><div><b>카드를 탭하면 뒤집혀요</b><span>뒷면에서 최근 수익률, 1년 최고·최저가를 봐요</span></div></div>
         </div>
