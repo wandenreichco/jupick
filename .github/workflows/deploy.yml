@@ -36,13 +36,17 @@ jobs:
       - name: Fetch prices if the file is still a sample
         run: |
           if grep -q '"sample":true' data/prices.json; then node scripts/fetch-prices.mjs || true; fi
-      - name: Commit prices
+      - name: Fetch fundamentals and news (after close, on manual run, or when missing)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '10 7 * * 1-5' || hashFiles('data/fundamentals.json') == '' || contains(github.event.head_commit.message, '[fundamentals]')
+        run: node scripts/fetch-fundamentals.mjs
+        continue-on-error: true
+      - name: Commit data
         run: |
-          if ! git diff --quiet data/prices.json; then
-            git config user.name "jupick-bot"
-            git config user.email "jupick-bot@users.noreply.github.com"
-            git add data/prices.json
-            git commit -m "Update prices"
+          git config user.name "jupick-bot"
+          git config user.email "jupick-bot@users.noreply.github.com"
+          git add data/prices.json data/fundamentals.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Update market data"
             git push
           fi
       - uses: actions/configure-pages@v5
