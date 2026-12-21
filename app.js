@@ -80,7 +80,7 @@
   let STOCKS = [];
   let PRICES = null;
   let CROWD = {};
-  const view = { detail: null, toastTimer: 0, busy: false };
+  const view = { detail: null, flipped: false, toastTimer: 0, busy: false };
 
   // ---------- metrics ----------
   function track(type, data = {}) {
@@ -213,6 +213,7 @@
     const s = cur.s;
     const price = priceOf(s.code);
     const k = kospiNow();
+    view.flipped = false;
     S.swipes++;
     if (cur.hold) {
       S.holdQueue.shift();
@@ -281,7 +282,6 @@
   }
 
   // ---------- UI pieces ----------
-  const ICON_UP = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
   const logo = (size) => `<img src="assets/icon.svg" alt="" width="${size}" height="${size}">`;
 
   function spark(closes, color) {
@@ -317,15 +317,27 @@
     }
     const stamps = cur.hold
       ? '<div class="stamp r" style="color:#16181D">팔았다</div><div class="stamp l">보류</div>'
-      : '<div class="stamp r">샀다!</div><div class="stamp l">패스</div><div class="stamp u">자세히</div>';
-    return `<div class="card" id="card" aria-label="${esc(s.name)} 카드">
-      ${stamps}
+      : '<div class="stamp r">샀다!</div><div class="stamp l">패스</div>';
+    if (view.flipCode !== s.code) view.flipped = false;
+    const h = S.holdings[s.code];
+    const back = `<div class="face back" aria-hidden="${!view.flipped}">
+      <div class="tags"><span class="tag plain">자세히</span><span class="tag plain">${esc(s.sector)}</span></div>
+      <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
+      ${statsHTML(s.code)}
+      ${h ? `<p class="lead num" style="font-size:14px">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
+      <p class="small flip-hint">시세 기준 ${esc(p.lastDate || '')} · 탭하면 앞면으로 돌아가요</p>
+    </div>`;
+    return `<div class="card${view.flipped ? ' flipped' : ''}" id="card" role="group" aria-label="${esc(s.name)} 카드. 탭하면 뒤집혀요">
+      <div class="flip"><div class="face front" aria-hidden="${!!view.flipped}">
       <div class="tags">${tag}<span class="tag plain">${esc(styleName(s.style))}</span><span class="tag plain">${esc(s.sector)}</span></div>
       <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
       ${mid}
       ${spark(p.closes, color)}
       <div class="price-row num"><span class="p">${priceTxt(p.last)}</span><span class="c" style="color:${color}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘 · 지연 시세' : '마지막 종가'}</span></div>
       ${bottom}
+      <p class="small flip-hint">탭하면 뒤집어서 자세히 볼 수 있어요</p>
+    </div>${back}</div>
+      ${stamps}
     </div>`;
   }
 
@@ -360,7 +372,6 @@
     const actions = cur
       ? `<div class="actions">
           <button type="button" class="act" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}">${cur.hold ? '보류' : '패스'}</button>
-          <button type="button" class="act round" data-act="detail" aria-label="자세히 보기">${ICON_UP}</button>
           <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}">${cur.hold ? '팔았다' : '샀다!'}</button>
         </div>`
       : '<div style="height:12px"></div>';
@@ -403,10 +414,8 @@
     </div>`;
   }
 
-  function detailSheet(code) {
-    const s = stock(code);
+  function statsHTML(code) {
     const p = pr(code);
-    if (!s || !p) return '';
     const fmtR = (v) => (v == null ? '-' : pct(v));
     const fromHigh = p.high52 ? ((p.last / p.high52 - 1) * 100) : null;
     const stats = [
@@ -417,11 +426,18 @@
       { k: '1년 최고가', v: priceTxt(p.high52), d: '최근 1년 중 가장 비쌌던 값' },
       { k: '1년 최저가', v: priceTxt(p.low52), d: '최근 1년 중 가장 쌌던 값' },
     ];
+    return `<div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
+  }
+
+  function detailSheet(code) {
+    const s = stock(code);
+    const p = pr(code);
+    if (!s || !p) return '';
     const h = S.holdings[code];
     return `<div class="sheet-bg" data-act="closeDetail"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(s.name)} 자세히">
       <div class="sheet-head"><b>${esc(s.name)} 자세히</b><button type="button" class="close" data-act="closeDetail">닫기</button></div>
       <p class="lead">${esc(s.what)} · ${esc(s.sector)}</p>
-      <div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>
+      ${statsHTML(code)}
       ${h ? `<p class="lead num">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
       <p class="small">시세 기준: ${esc(p.lastDate || '')} · 지연 시세</p>
     </div></div>`;
@@ -469,7 +485,7 @@
         <div class="grow" style="display:flex;flex-direction:column;gap:12px">
           <div class="how"><div class="ic red"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#CC0000" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div><div><b>오른쪽으로 넘기면 샀다</b><span>가상머니 ${man(CFG.buyAmount)}어치를 바로 사요</span></div></div>
           <div class="how"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A3F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></div><div><b>왼쪽으로 넘기면 패스</b><span>관심 없으면 넘겨요</span></div></div>
-          <div class="how"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A3F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div><div><b>위로 올리면 자세히</b><span>최근 수익률, 1년 최고·최저가를 봐요</span></div></div>
+          <div class="how"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A3F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="4" width="10" height="15" rx="2"/><path d="M19 8v10a2 2 0 0 1-2 2H9"/></svg></div><div><b>카드를 탭하면 뒤집혀요</b><span>뒷면에서 최근 수익률, 1년 최고·최저가를 봐요</span></div></div>
         </div>
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
@@ -491,7 +507,7 @@
   function bindCard() {
     const el = document.getElementById('card');
     if (!el) return;
-    const stR = el.querySelector('.stamp.r'), stL = el.querySelector('.stamp.l'), stU = el.querySelector('.stamp.u');
+    const stR = el.querySelector('.stamp.r'), stL = el.querySelector('.stamp.l');
     let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
     el.addEventListener('pointerdown', (e) => {
       if (view.busy) return;
@@ -505,7 +521,6 @@
       el.style.transform = `translate(${dx}px, ${Math.min(dy, 0) * 0.5}px) rotate(${(dx / 18).toFixed(1)}deg)`;
       if (stR) stR.style.opacity = Math.max(0, Math.min(1, dx / 80));
       if (stL) stL.style.opacity = Math.max(0, Math.min(1, -dx / 80));
-      if (stU) stU.style.opacity = Math.abs(dx) < 40 ? Math.max(0, Math.min(1, -dy / 90)) : 0;
     });
     const end = () => {
       if (!drag) return;
@@ -516,8 +531,8 @@
       else {
         el.classList.add('back');
         el.style.transform = '';
-        [stR, stL, stU].forEach((s) => s && (s.style.opacity = 0));
-        if (dy < -90 && Math.abs(dx) < 60) openDetail();
+        [stR, stL].forEach((s) => s && (s.style.opacity = 0));
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) flipCard();
       }
     };
     el.addEventListener('pointerup', end);
@@ -533,6 +548,17 @@
     el.style.opacity = '0';
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setTimeout(() => { view.busy = false; act(dir); }, reduce ? 0 : 230);
+  }
+
+  function flipCard() {
+    const el = document.getElementById('card');
+    if (!el) return;
+    view.flipped = !view.flipped;
+    const c0 = current(); view.flipCode = c0 ? c0.s.code : null;
+    el.classList.toggle('flipped', view.flipped);
+    el.querySelector('.face.front').setAttribute('aria-hidden', String(view.flipped));
+    el.querySelector('.face.back').setAttribute('aria-hidden', String(!view.flipped));
+    if (view.flipped) { const c = current(); if (c) track('detail', { code: c.s.code }); }
   }
 
   function openDetail(code) {
@@ -570,7 +596,6 @@
       if (el) fly(el, a, el.offsetWidth); else act(a);
       return;
     }
-    if (a === 'detail') { openDetail(); return; }
     if (a === 'detailCode') { openDetail(v); return; }
     if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
     if (a === 'more') { S.round++; buildRound(); save(); track('more_cards', { round: S.round }); render(); return; }
@@ -598,7 +623,7 @@
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const el = document.getElementById('card');
       if (el) { e.preventDefault(); fly(el, e.key === 'ArrowRight' ? 'right' : 'left', el.offsetWidth); }
-    } else if (e.key === 'ArrowUp') { e.preventDefault(); openDetail(); }
+    } else if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'Enter') { if (e.target.closest && e.target.closest('button')) return; e.preventDefault(); flipCard(); }
   });
 
   // A new day can start while the tab stays open.
