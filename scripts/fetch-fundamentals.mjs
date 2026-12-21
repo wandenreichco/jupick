@@ -18,6 +18,7 @@ async function getJSON(url) {
   return null;
 }
 
+const dec = (t) => String(t || '').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, '').trim();
 const num = (v) => {
   if (v == null) return null;
   const m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
@@ -45,17 +46,22 @@ for (const s of stocks) {
     divYield: num(pick(infos, 'dividendYieldRatio', '배당수익률')),
     foreignRate: num(pick(infos, 'foreignRate', '외인소진율')),
   };
+  metrics.cnsPer = num(pick(infos, 'cnsPer', '추정PER'));
+  metrics.dividend = pick(infos, 'dividend', '주당배당금');
   if (etf) {
-    metrics.etfTotalFee = num(etf.totalFee ?? etf.totalExpenseRatio);
-    metrics.etfNav = etf.nav ?? null;
-    metrics.etfDiv = num(etf.dividendYieldTtm ?? etf.dividendYield);
+    metrics.etf = true;
+    metrics.fee = num(pick(infos, 'fundPay', '펀드보수')) ?? num(etf.totalFee);
+    metrics.divYield = num(etf.dividendYieldTtm);
+    metrics.baseIdx = pick(infos, 'etfBaseIdx', '기초지수');
+    metrics.marketCap = etf.marketValue || null;
   }
+  for (const k of Object.keys(metrics)) if (metrics[k] == null) delete metrics[k];
   const nw = await getJSON(`https://m.stock.naver.com/api/news/stock/${s.code}?pageSize=5&page=1`);
   const items = [];
   for (const g of Array.isArray(nw) ? nw : []) for (const n of g.items || []) items.push(n);
-  const news = items.slice(0, 5).map((n) => ({ title: n.title || n.titleFull, office: n.officeName, dt: n.datetime, oid: n.officeId, aid: n.articleId }));
+  const news = items.slice(0, 3).map((n) => ({ t: dec(n.titleFull || n.title), o: n.officeName, d: String(n.datetime || '').slice(0, 8), u: n.officeId && n.articleId ? `https://n.news.naver.com/mnews/article/${n.officeId}/${n.articleId}` : null }));
   if (infos.length || news.length) ok++;
-  out.stocks[s.code] = { metrics, raw: infos.map((x) => ({ code: x.code, key: x.key, value: x.value })), etfKeys: etf ? Object.keys(etf) : null, news };
+  out.stocks[s.code] = { m: metrics, news };
   await sleep(250);
 }
 console.log('fundamentals ok', ok, '/', stocks.length);

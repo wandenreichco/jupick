@@ -79,6 +79,7 @@
 
   let STOCKS = [];
   let PRICES = null;
+  let FUND = {};
   let CROWD = {};
   const view = { detail: null, flipped: false, period: '6m', toastTimer: 0, busy: false };
 
@@ -482,7 +483,7 @@
     }
     let bottom = '';
     if (!cur.hold) {
-      bottom += `<div class="hl-title">Investment Highlight</div>${s.hl.map((t) => `<div class="hl">${esc(t)}</div>`).join('')}${insightHTML(p)}`;
+      bottom += kpisHTML(s.code) + prosHTML(s) + newsHTML(s.code, false);
       const c = CROWD[s.code];
       if (c && c[0] >= 5) {
         const bp = Math.round((c[1] / c[0]) * 100);
@@ -498,6 +499,8 @@
       <div class="tags"><span class="tag plain">자세히</span><span class="tag plain">${esc(s.sector)}</span></div>
       <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
       ${statsHTML(s.code)}
+      ${insightHTML(p)}
+      ${newsHTML(s.code, true)}
       ${h ? `<p class="lead num" style="font-size:14px">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
       <p class="small flip-hint">시세 기준 ${esc(p.lastDate || '')} · 탭하면 앞면으로 돌아가요</p>
     </div>`;
@@ -592,6 +595,52 @@
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
+    </div>`;
+  }
+
+  // ---------- fundamentals ----------
+  function capShort(v) {
+    if (!v) return null;
+    const t = String(v).replace(/,/g, '');
+    const jo = t.match(/([\d.]+)조/), eok = t.match(/([\d.]+)억/);
+    const n = (jo ? +jo[1] * 10000 : 0) + (eok ? +eok[1] : 0);
+    if (!n) return null;
+    if (n >= 1e6) return Math.round(n / 10000).toLocaleString('ko-KR') + '조';
+    if (n >= 10000) return (Math.round(n / 1000) / 10).toLocaleString('ko-KR') + '조';
+    return Math.round(n).toLocaleString('ko-KR') + '억';
+  }
+  function kpisHTML(code) {
+    const f = FUND[code];
+    if (!f || !f.m) return '';
+    const m = f.m;
+    const tiles = [];
+    if (m.etf) {
+      tiles.push({ k: '따라가는 지수', v: m.baseIdx || '-', d: '', wide: true });
+      tiles.push({ k: '1년 수수료', v: m.fee != null ? m.fee + '%' : '-', d: m.fee != null ? (m.fee <= 0.1 ? '아주 낮아요' : m.fee <= 0.3 ? '낮은 편' : '높은 편') : '' });
+      tiles.push({ k: '배당(분배)', v: m.divYield ? m.divYield.toFixed(1) + '%' : '없음', d: '1년 기준' });
+    } else {
+      const cap = capShort(m.marketCap);
+      const per = m.per;
+      tiles.push({ k: '회사 크기', v: cap || '-', d: '시가총액' });
+      tiles.push({ k: 'PER', v: per != null ? per.toFixed(1) + '배' : '-', d: per == null ? '계산 안 돼요(적자 등)' : per < 10 ? '이익 대비 싼 편' : per < 25 ? '보통' : '이익 대비 비싼 편' });
+      tiles.push({ k: '배당', v: m.divYield ? m.divYield.toFixed(1) + '%' : '없음', d: m.divYield ? '1년 기준' : '배당을 안 줘요' });
+    }
+    return `<div class="kpis">${tiles.map((t) => `<div class="kpi${t.wide ? ' wide' : ''}"><div class="k">${esc(t.k)}</div><div class="v num">${esc(t.v)}</div>${t.d ? `<div class="d">${esc(t.d)}</div>` : ''}</div>`).join('')}</div>`;
+  }
+  const newsDate = (d) => (d && d.length === 8 ? +d.slice(4, 6) + '/' + +d.slice(6, 8) : '');
+  function newsHTML(code, all) {
+    const f = FUND[code];
+    const n = f && f.news && f.news.length ? (all ? f.news : f.news.slice(0, 1)) : [];
+    if (!n.length) return '';
+    return `<div class="news${all ? ' all' : ''}"><div class="news-k">요즘 이슈</div>${n.map((x) => (all && x.u
+      ? `<a class="nrow" href="${esc(x.u)}" target="_blank" rel="noopener"><span class="nt">${esc(x.t)}</span><span class="nm num">${esc(newsDate(x.d))} · ${esc(x.o || '')}</span></a>`
+      : `<div class="nrow"><span class="nt">${esc(x.t)}</span><span class="nm num">${esc(newsDate(x.d))} · ${esc(x.o || '')}</span></div>`)).join('')}</div>`;
+  }
+  function prosHTML(s) {
+    if (!s.good) return `<div class="hl-title">Investment Highlight</div>${(s.hl || []).map((t) => `<div class="hl">${esc(t)}</div>`).join('')}`;
+    return `<div class="pros">
+      <div class="pc good"><div class="pt">좋은 점</div>${s.good.map((t) => `<div class="pl">${esc(t)}</div>`).join('')}</div>
+      <div class="pc risk"><div class="pt">조심할 점</div>${s.risk.map((t) => `<div class="pl">${esc(t)}</div>`).join('')}</div>
     </div>`;
   }
 
@@ -695,15 +744,16 @@
     if (!face) return;
     const over = () => face.scrollHeight > face.clientHeight + 1;
     const steps = [
-      () => face.querySelectorAll('.insight .irow').forEach((e, i) => i > 0 && (e.style.display = 'none')),
-      () => face.querySelector('.insight') && (face.querySelector('.insight').style.display = 'none'),
       () => face.querySelector('.crowd') && (face.querySelector('.crowd').style.display = 'none'),
+      () => face.querySelectorAll('.kpi .d').forEach((e) => (e.style.display = 'none')),
+      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '96px'; },
+      () => face.querySelectorAll('.pc .pl:nth-of-type(3)').forEach((e) => (e.style.display = 'none')),
+      () => face.querySelector('.news') && (face.querySelector('.news').style.display = 'none'),
       () => face.querySelector('.cwhat') && (face.querySelector('.cwhat').style.display = 'none'),
-      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '92px'; },
-      () => { const h = face.querySelectorAll('.hl'); if (h[2]) h[2].style.display = 'none'; },
-      () => { const h = face.querySelectorAll('.hl'); if (h[1]) h[1].style.display = 'none'; },
-      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '70px'; },
-      () => { face.querySelectorAll('.hl, .hl-title').forEach((e) => (e.style.display = 'none')); },
+      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '76px'; },
+      () => face.querySelector('.kpis') && (face.querySelector('.kpis').style.display = 'none'),
+      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '60px'; },
+      () => { face.querySelectorAll('.hl:nth-of-type(n+2)').forEach((e) => (e.style.display = 'none')); },
     ];
     for (const step of steps) { if (!over()) break; step(); }
     const back = document.querySelector('.face.back');
@@ -717,7 +767,7 @@
     const stR = el.querySelector('.stamp.r'), stL = el.querySelector('.stamp.l');
     let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
     el.addEventListener('pointerdown', (e) => {
-      if (view.busy || (e.target.closest && e.target.closest('button'))) return;
+      if (view.busy || (e.target.closest && e.target.closest('button, a'))) return;
       drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0;
       el.classList.remove('back');
       try { el.setPointerCapture(e.pointerId); } catch {}
@@ -851,6 +901,7 @@
         fetch('data/prices.json' + bust).then((r) => r.json()),
       ]);
       STOCKS = st; PRICES = px;
+      fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = (f && f.stocks) || {}; render(); }).catch(() => {});
     } catch (err) {
       $app.innerHTML = '<div class="loading">시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>';
       return;
