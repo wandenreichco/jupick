@@ -80,7 +80,7 @@
   let STOCKS = [];
   let PRICES = null;
   let CROWD = {};
-  const view = { detail: null, flipped: false, toastTimer: 0, busy: false };
+  const view = { detail: null, flipped: false, period: '6m', toastTimer: 0, busy: false };
 
   // ---------- metrics ----------
   function track(type, data = {}) {
@@ -284,13 +284,55 @@
   // ---------- UI pieces ----------
   const logo = (size) => `<img src="assets/icon.svg" alt="" width="${size}" height="${size}">`;
 
-  function spark(closes, color) {
-    if (!closes || closes.length < 2) return '';
-    const mn = Math.min(...closes), mx = Math.max(...closes);
-    const pts = closes.map((y, i) => ((i * 300) / (closes.length - 1)).toFixed(1) + ',' + (78 - ((y - mn) / (mx - mn || 1)) * 70).toFixed(1)).join(' ');
+  const PERIODS = [
+    { id: '1m', label: '1개월', n: 22 },
+    { id: '3m', label: '3개월', n: 64 },
+    { id: '6m', label: '6개월', n: 127 },
+    { id: '1y', label: '1년', n: 9999 },
+  ];
+  const axisPrice = (v) => (v >= 10000 ? (Math.round(v / 1000) / 10).toLocaleString('ko-KR', { maximumFractionDigits: v >= 1e6 ? 0 : 1 }) + '만' : Math.round(v).toLocaleString('ko-KR'));
+  const ymd = (d) => (d && d.length === 6 ? { m: +d.slice(2, 4), d: +d.slice(4, 6) } : null);
+
+  function periodSeries(p) {
+    const per = PERIODS.find((x) => x.id === view.period) || PERIODS[2];
+    const n = Math.min(per.n, p.closes.length);
+    return { per, closes: p.closes.slice(-n), dates: (p.dates || []).slice(-n) };
+  }
+
+  function chart(p) {
+    const { per, closes, dates } = periodSeries(p);
+    if (closes.length < 2) return '';
+    const W = 310, H = 132, L = 2, R = 262, T = 8, B = 112;
+    let mn = Math.min(...closes), mx = Math.max(...closes);
+    if (mx === mn) { mx += 1; mn -= 1; }
+    const pad = (mx - mn) * 0.08; mn -= pad; mx += pad;
+    const X = (i) => L + (i * (R - L)) / (closes.length - 1);
+    const Y = (v) => B - ((v - mn) / (mx - mn)) * (B - T);
     const first = closes[0], last = closes[closes.length - 1];
-    const label = '최근 한 달 주가 흐름, ' + pct((last / first - 1) * 100);
-    return `<svg class="spark" viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+    const r = (last / first - 1) * 100;
+    const color = colorOf(r);
+    const pts = closes.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
+    let g = '';
+    [mx - pad, (mx + mn) / 2, mn + pad].forEach((v) => {
+      const y = Y(v).toFixed(1);
+      g += `<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="#EDEDE8" stroke-width="1"/><text x="${R + 6}" y="${(+y + 3.5).toFixed(1)}" font-size="10.5" fill="#6A707B">${axisPrice(v)}</text>`;
+    });
+    if (dates.length === closes.length) {
+      const ticks = 4;
+      for (let t = 0; t < ticks; t++) {
+        const i = Math.round((t * (closes.length - 1)) / (ticks - 1));
+        const d = ymd(dates[i]);
+        if (!d) continue;
+        const lbl = per.id === '1m' ? d.m + '/' + d.d : (per.id === '1y' ? String(dates[i]).slice(0, 2) + '.' : '') + d.m + '월';
+        const anchor = t === 0 ? 'start' : t === ticks - 1 ? 'end' : 'middle';
+        g += `<text x="${X(i).toFixed(1)}" y="${H - 4}" font-size="10.5" fill="#6A707B" text-anchor="${anchor}">${lbl}</text>`;
+      }
+    }
+    const area = `${L},${B} ${pts} ${R},${B}`;
+    const label = per.label + ' 주가 흐름, ' + pct(r) + ', 최고 ' + priceTxt(Math.max(...closes)) + ', 최저 ' + priceTxt(Math.min(...closes));
+    const chips = PERIODS.map((x) => `<button type="button" class="pchip" data-act="period" data-v="${x.id}" aria-pressed="${x.id === per.id}">${x.label}</button>`).join('');
+    return `<div class="chart-head"><div class="pchips" role="group" aria-label="차트 기간">${chips}</div><span class="pret num" style="color:${color}">${per.label} ${pct(r)}</span></div>
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}<polygon points="${area}" fill="${color}" opacity="0.07"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(closes.length - 1).toFixed(1)}" cy="${Y(last).toFixed(1)}" r="3" fill="${color}"/></svg>`;
   }
 
   function cardHTML(cur) {
@@ -332,7 +374,7 @@
       <div class="tags">${tag}<span class="tag plain">${esc(styleName(s.style))}</span><span class="tag plain">${esc(s.sector)}</span></div>
       <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
       ${mid}
-      ${spark(p.closes, color)}
+      ${chart(p)}
       <div class="price-row num"><span class="p">${priceTxt(p.last)}</span><span class="c" style="color:${color}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘 · 지연 시세' : '마지막 종가'}</span></div>
       ${bottom}
       <p class="small flip-hint">탭하면 뒤집어서 자세히 볼 수 있어요</p>
@@ -510,7 +552,7 @@
     const stR = el.querySelector('.stamp.r'), stL = el.querySelector('.stamp.l');
     let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
     el.addEventListener('pointerdown', (e) => {
-      if (view.busy) return;
+      if (view.busy || (e.target.closest && e.target.closest('button'))) return;
       drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0;
       el.classList.remove('back');
       try { el.setPointerCapture(e.pointerId); } catch {}
@@ -597,6 +639,7 @@
       return;
     }
     if (a === 'detailCode') { openDetail(v); return; }
+    if (a === 'period') { view.period = v; track('period', { v }); render(); return; }
     if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
     if (a === 'more') { S.round++; buildRound(); save(); track('more_cards', { round: S.round }); render(); return; }
     if (a === 'survey') { S.surveyDone = true; save(); track('survey', { answer: v }); toast('답해주셔서 고마워요!'); render(); return; }
