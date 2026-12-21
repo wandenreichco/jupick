@@ -202,7 +202,7 @@ nav.tabs button[aria-current="page"] { color: var(--ink); }
 @keyframes up { from { transform: translateY(40px); opacity: .6; } }
 
 .toast {
-  position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: calc(100% - 40px); max-width: 400px;
+  position: fixed; left: 50%; bottom: 158px; display: flex; align-items: center; gap: 12px; transform: translateX(-50%); width: calc(100% - 40px); max-width: 400px;
   background: var(--ink); color: #fff; border-radius: 14px; padding: 12px 16px; font-size: 14px; line-height: 1.5;
   box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 50; animation: fade .18s ease;
 }
@@ -229,3 +229,22 @@ nav.tabs button[aria-current="page"] { color: var(--ink); }
 .face.back.tight .stat .d { display: none; }
 .face.back.tight .cwhat { display: none; }
 .face.back.tight { overflow-y: auto; }
+
+.toast span { flex: 1; min-width: 0; }
+.toast.buy { background: #1B1D22; box-shadow: 0 8px 24px rgba(204,0,0,.28), inset 3px 0 0 var(--red); }
+.toast .undo { flex-shrink: 0; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; min-height: 36px; }
+.top .pill.money { position: relative; }
+.top .pill.money.bump { animation: bump .35s cubic-bezier(.3,.7,.2,1.4); }
+@keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.spend { position: absolute; right: 12px; top: 100%; color: #fff; font-size: 13px; font-weight: 800; pointer-events: none; animation: spend .9s ease-out forwards; }
+@keyframes spend { 0% { opacity: 0; transform: translateY(-6px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(14px); } }
+.done-k { font-size: 13px; color: var(--muted); font-weight: 700; }
+.done-stats { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.done-stats span { background: var(--bg); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--ink2); }
+.done-stats b { color: var(--ink); margin-left: 2px; }
+.done-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 300px; }
+.done-chips span { font-size: 12px; font-weight: 700; color: #8A1010; background: #FCE8E8; border-radius: 999px; padding: 5px 10px; }
+@media (prefers-reduced-motion: reduce) { .top .pill.money.bump, .spend { animation: none; } }
+.done .done-stats b { font-size: 14px; font-weight: 800; }
+.done .lead b { font-size: inherit; font-weight: 800; color: var(--red); }
+.toast[hidden] { display: none; }

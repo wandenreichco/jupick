@@ -70,7 +70,7 @@
       holdings: {}, realized: 0, kRealized: 0, investedEver: 0, trades: [],
       deckDate: null, deck: [], pos: 0, round: 1, seen: {},
       holdDate: null, holdQueue: [], holdTotal: 0,
-      swipes: 0, surveyDone: false,
+      swipes: 0, surveyDone: false, day: null,
     };
   }
   let S;
@@ -186,7 +186,7 @@
     save();
     recordVisit();
     if (granted && S.received > daily()) {
-      toast('오늘 가상머니 ' + man(daily()) + ' 들어왔어요' + (S.holdQueue.length ? ' · 보유종목부터 볼게요' : ''));
+      toast('오늘 가상머니 ' + man(daily()) + ' 들어왔어요' + (S.holdQueue.length ? ' · 어제 산 종목들, 어떻게 됐을까요?' : ''));
     }
   }
 
@@ -203,8 +203,7 @@
   }
 
   function fillNote(price) {
-    if (marketOpen()) return '지연 시세 ' + priceTxt(price) + '에 샀어요';
-    return '장이 닫혀 있어서 마지막 종가 ' + priceTxt(price) + '에 체결돼요';
+    return (marketOpen() ? '지연 시세 ' : '종가 ') + priceTxt(price);
   }
 
   function act(dir) {
@@ -213,8 +212,11 @@
     const s = cur.s;
     const price = priceOf(s.code);
     const k = kospiNow();
+    const snap = JSON.stringify(S);
     view.flipped = false;
     S.swipes++;
+    const d = today();
+    if (!S.day || S.day.date !== d) S.day = { date: d, buy: 0, pass: 0, bought: [] };
     if (cur.hold) {
       S.holdQueue.shift();
       if (dir === 'right') {
@@ -226,10 +228,10 @@
         S.kRealized += kVal - h.invested;
         delete S.holdings[s.code];
         S.trades.push({ t: 'sell', code: s.code, amt: Math.round(val), price, at: Date.now() });
-        toast(s.name + ' 매도했어요 · ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')');
+        toast(s.name + ' 매도! ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap });
         track('swipe', { code: s.code, dir: 'sell', ret: Math.round((val / h.invested - 1) * 1000) / 10 });
       } else {
-        toast(s.name + ' 계속 들고 갈게요');
+        toast(s.name + ' 계속 들고 갈게요', { undo: snap });
         track('swipe', { code: s.code, dir: 'keep' });
       }
     } else {
@@ -238,7 +240,7 @@
       const amt = CFG.buyAmount;
       if (dir === 'right') {
         if (S.cash < amt) {
-          toast('가상머니가 부족해서 못 샀어요. 내일 또 들어와요!');
+          toast('오늘 쓸 가상머니를 다 썼어요. 내일 ' + man(daily()) + '이 또 들어와요');
           track('swipe', { code: s.code, dir: 'buy_fail', disc: !!cur.disc, round: S.round });
         } else {
           const h = S.holdings[s.code] || { invested: 0, shares: 0, kUnits: 0, since: Date.now() };
@@ -250,16 +252,45 @@
           S.investedEver += amt;
           S.trades.push({ t: 'buy', code: s.code, amt, price, at: Date.now() });
           if (S.trades.length > 300) S.trades = S.trades.slice(-300);
-          toast('매수 완료! ' + s.name + ' ' + man(amt) + '어치 · ' + fillNote(price));
-          if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+          S.day.buy++; S.day.bought.push(s.code);
+          toast(s.name + ' 샀다! ' + man(amt) + ' · ' + fillNote(price), { undo: snap, kind: 'buy' });
+          view.spent = amt;
+          if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
           track('swipe', { code: s.code, dir: 'buy', disc: !!cur.disc, round: S.round, style: s.style });
         }
       } else {
+        S.day.pass++;
+        toast(s.name + ' 패스', { undo: snap, quick: true });
         track('swipe', { code: s.code, dir: 'pass', disc: !!cur.disc, round: S.round, style: s.style });
       }
     }
     save();
     render();
+    if (view.spent) { spendFx(view.spent); view.spent = 0; }
+  }
+
+  function undo() {
+    if (!view.undo) return;
+    const prev = JSON.parse(view.undo);
+    view.undo = null;
+    S = Object.assign(blank(), prev);
+    view.flipped = false;
+    save();
+    track('undo', {});
+    clearTimeout(view.toastTimer);
+    $toast.hidden = true;
+    render();
+  }
+
+  function spendFx(amt) {
+    const pill = document.querySelector('.top .pill.money');
+    if (!pill) return;
+    pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump');
+    const f = document.createElement('span');
+    f.className = 'spend num';
+    f.textContent = '-' + man(amt);
+    pill.appendChild(f);
+    setTimeout(() => f.remove(), 900);
   }
 
   // ---------- portfolio math ----------
@@ -370,7 +401,7 @@
       const h = S.holdings[s.code];
       const v = h.shares * p.last;
       const r = (v / h.invested - 1) * 100;
-      mid = `<div class="holdbox" style="background:${r >= 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
+      mid = `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#EFEFEA' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
     }
     let bottom = '';
     if (!cur.hold) {
@@ -425,13 +456,20 @@
     if (cur && cur.hold) {
       head = `<div class="deck-head"><span>보유종목 먼저 확인해요 · ${S.holdTotal - S.holdQueue.length + 1}/${S.holdTotal}</span><button type="button" class="chip-btn" data-act="skipHolds">넘기기</button></div>`;
     } else {
-      head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">카드를 탭하면 자세히 · ${man(CFG.buyAmount)}씩</span></div>`;
+      head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">탭하면 뒤집어요 · 매수는 ${man(CFG.buyAmount)}씩</span></div>`;
     }
     let stage;
     if (cur) {
       stage = `<div class="under"></div>${cardHTML(cur)}`;
     } else {
-      stage = `<div class="done"><b>오늘 카드 다 봤어요</b><p class="lead">내일 새 카드와 가상머니 ${man(daily())}이 와요. 더 넘겨보고 싶다면 카드를 더 받아도 돼요.</p>
+      const D = S.day && S.day.date === today() ? S.day : { buy: 0, pass: 0, bought: [] };
+      const names = [...new Set(D.bought)].map((c) => stock(c)).filter(Boolean);
+      stage = `<div class="done">
+        <div class="done-k">오늘의 기록</div>
+        <b>${D.buy ? `오늘 ${D.buy}종목 샀어요` : '오늘은 다 패스했어요'}</b>
+        <div class="done-stats num"><span>매수 <b>${D.buy}</b></span><span>패스 <b>${D.pass}</b></span><span>남은 돈 <b>${man(S.cash)}</b></span></div>
+        ${names.length ? `<div class="done-chips">${names.slice(0, 8).map((x) => `<span>${esc(x.name)}</span>`).join('')}</div>` : ''}
+        <p class="lead">${D.buy ? '내일 아침 9시 장이 열리면 <b>첫 성적표</b>가 나와요. 내 감이 코스피를 이길까요?' : '내일 새 카드 10장과 가상머니가 와요.'}<br>내일 가상머니 ${man(daily())}이 또 들어와요.</p>
         <div class="btns"><button type="button" class="btn" data-act="more">카드 ${CFG.cardsPerRound}장 더 보기</button><button type="button" class="btn ghost" data-act="tab" data-v="port">내 포트폴리오 보기</button></div></div>`;
     }
     const actions = cur
@@ -446,7 +484,9 @@
   function portTab() {
     const P = portfolio();
     const gap = P.my - P.kospi;
+    const fresh = S.investedEver && !S.realized && Object.values(S.holdings).every((h) => h.since && Date.now() - h.since < 864e5) && Math.abs(P.my) < 0.05;
     const vs = !S.investedEver ? '종목을 사면 같은 날 같은 돈으로 코스피를 샀을 때와 비교해 드려요'
+      : fresh ? '아직 시작 전이에요. 내일 아침 9시 장이 열리면 첫 성적이 나와요'
       : Math.abs(gap) < 0.05 ? '코스피와 비슷하게 가고 있어요'
       : gap > 0 ? '코스피보다 ' + gap.toFixed(1) + '%p 앞서고 있어요' : '코스피보다 ' + (-gap).toFixed(1) + '%p 뒤처지고 있어요';
     const rows = P.rows.length
@@ -562,12 +602,15 @@
     bindCard();
   }
 
-  function toast(msg) {
+  function toast(msg, o = {}) {
     clearTimeout(view.toastTimer);
-    $toast.textContent = msg;
+    view.undo = o.undo || null;
+    $toast.className = 'toast' + (o.kind ? ' ' + o.kind : '');
+    $toast.innerHTML = '<span>' + esc(msg) + '</span>' + (o.undo ? '<button type="button" class="undo" data-act="undo">되돌리기</button>' : '');
     $toast.hidden = false;
-    view.toastTimer = setTimeout(() => { $toast.hidden = true; }, 2600);
+    view.toastTimer = setTimeout(() => { $toast.hidden = true; view.undo = null; }, o.undo ? 3200 : 2600);
   }
+  $toast.addEventListener('click', (e) => { if (e.target.closest('[data-act="undo"]')) undo(); });
 
   // Short screens: drop the least important parts until the card front fits.
   function fitCard() {
