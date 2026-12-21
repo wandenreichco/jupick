@@ -682,7 +682,8 @@
     clearTimeout(view.toastTimer);
     view.undo = o.undo || null;
     $toast.className = 'toast' + (o.kind ? ' ' + o.kind : '');
-    $toast.innerHTML = '<span>' + esc(msg) + '</span>' + (o.undo ? '<button type="button" class="undo" data-act="undo">되돌리기</button>' : '');
+    const ic = o.kind === 'buy' ? '<i class="tic buy" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>' : '';
+    $toast.innerHTML = ic + '<span>' + esc(msg) + '</span>' + (o.undo ? '<button type="button" class="undo" data-act="undo">되돌리기</button>' : '');
     $toast.hidden = false;
     view.toastTimer = setTimeout(() => { $toast.hidden = true; view.undo = null; }, o.undo ? 3200 : 2600);
   }

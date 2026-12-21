@@ -338,3 +338,19 @@ h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
 nav.tabs { border-top: 0; box-shadow: 0 -1px 0 var(--line); }
 nav.tabs button[aria-current="page"] { color: var(--red); }
 .toast { background: var(--ink); border-radius: 14px; }
+
+/* toast: light card under the header */
+.toast {
+  top: 60px; bottom: auto; width: calc(100% - 32px); max-width: 408px; min-height: 48px;
+  background: #fff; color: var(--ink); padding: 8px 8px 8px 14px; border-radius: 14px; font-size: 14px; font-weight: 600; line-height: 1.4;
+  box-shadow: 0 0 0 1px rgba(17,24,39,.06), 0 10px 28px rgba(17,24,39,.14); animation: drop .22s cubic-bezier(.2,.8,.3,1);
+}
+.toast.buy { background: #fff; box-shadow: 0 0 0 1px rgba(17,24,39,.06), 0 10px 28px rgba(17,24,39,.14); }
+.toast .tic { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.toast .tic.buy { background: var(--red); }
+.toast .tic svg { width: 20px; height: 20px; }
+.toast .undo { background: var(--soft); color: var(--ink2); padding: 8px 12px; border-radius: 10px; }
+@keyframes drop { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+.spend { top: 50%; right: calc(100% + 8px); color: #FFE45C; font-size: 14px; animation: spend2 .9s ease-out forwards; }
+@keyframes spend2 { 0% { opacity: 0; transform: translate(6px, -50%); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-14px, -50%); } }
