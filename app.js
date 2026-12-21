@@ -227,7 +227,7 @@
         S.realized += val - h.invested;
         S.kRealized += kVal - h.invested;
         delete S.holdings[s.code];
-        S.trades.push({ t: 'sell', code: s.code, amt: Math.round(val), price, at: Date.now() });
+        S.trades.push({ t: 'sell', code: s.code, amt: Math.round(val), price, k, at: Date.now() });
         toast(s.name + ' 매도! ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap });
         track('swipe', { code: s.code, dir: 'sell', ret: Math.round((val / h.invested - 1) * 1000) / 10 });
       } else {
@@ -250,7 +250,7 @@
           S.holdings[s.code] = h;
           S.cash -= amt;
           S.investedEver += amt;
-          S.trades.push({ t: 'buy', code: s.code, amt, price, at: Date.now() });
+          S.trades.push({ t: 'buy', code: s.code, amt, price, k, at: Date.now() });
           if (S.trades.length > 300) S.trades = S.trades.slice(-300);
           S.day.buy++; S.day.bought.push(s.code);
           toast(s.name + ' 샀다! ' + man(amt) + ' · ' + fillNote(price), { undo: snap, kind: 'buy' });
@@ -310,6 +310,83 @@
     const kPnl = kValue - invested + S.kRealized;
     const base = S.investedEver || 0;
     return { rows, value, invested, pnl, my: base ? (pnl / base) * 100 : 0, kospi: base ? (kPnl / base) * 100 : 0, total: S.cash + value };
+  }
+
+  // Daily "me vs KOSPI" return series, replayed from trades over daily closes.
+  function raceSeries() {
+    const T = S.trades.filter((t) => t.at);
+    const K = PRICES && PRICES.kospi;
+    if (!T.length || !K) return [];
+    const d6 = (ts) => kstParts(new Date(ts)).date.replace(/-/g, '').slice(2);
+    const closeOn = (ser, d) => {
+      if (!ser || !ser.dates) return null;
+      let i = ser.dates.length - 1;
+      while (i >= 0 && ser.dates[i] > d) i--;
+      return i >= 0 ? ser.closes[i] : null;
+    };
+    const point = (d, live) => {
+      const hold = {};
+      let realized = 0, kReal = 0, ever = 0;
+      for (const t of T) {
+        const td = d6(t.at);
+        if (!live && td > d) break;
+        const kk = t.k || closeOn(K, td) || K.last;
+        if (t.t === 'buy') {
+          const h = hold[t.code] || (hold[t.code] = { sh: 0, inv: 0, ku: 0 });
+          h.sh += t.amt / t.price; h.inv += t.amt; h.ku += t.amt / kk; ever += t.amt;
+        } else if (hold[t.code]) {
+          const h = hold[t.code];
+          realized += t.amt - h.inv; kReal += h.ku * kk - h.inv; delete hold[t.code];
+        }
+      }
+      if (!ever) return null;
+      let pnl = realized, kp = kReal;
+      const kNow = live ? K.last : closeOn(K, d);
+      for (const code of Object.keys(hold)) {
+        const h = hold[code];
+        const px = (live ? priceOf(code) : closeOn(pr(code), d)) || h.inv / h.sh;
+        pnl += h.sh * px - h.inv; kp += h.ku * kNow - h.inv;
+      }
+      return { d, me: (pnl / ever) * 100, ks: (kp / ever) * 100 };
+    };
+    const start = d6(T[0].at), now = today().replace(/-/g, '').slice(2);
+    const pts = [{ d: start, me: 0, ks: 0 }];
+    for (const d of K.dates || []) if (d > start && d < now) { const q = point(d, false); if (q) pts.push(q); }
+    const live = point(now, true);
+    if (live) pts.push(live);
+    return pts;
+  }
+
+  function raceHTML(P) {
+    const pts = raceSeries();
+    if (!pts.length) return '';
+    const W = 300, H = 120, pad = 10;
+    const vals = pts.flatMap((q) => [q.me, q.ks]).concat(0);
+    let mx = Math.max(...vals), mn = Math.min(...vals);
+    if (mx - mn < 2) { const c = (mx + mn) / 2; mx = c + 1; mn = c - 1; }
+    const X = (i) => (pts.length === 1 ? W : (i / (pts.length - 1)) * W);
+    const Y = (v) => pad + (1 - (v - mn) / (mx - mn)) * (H - pad * 2);
+    const line = (k) => pts.map((q, i) => X(i).toFixed(1) + ',' + Y(q[k]).toFixed(1)).join(' ');
+    const last = pts[pts.length - 1];
+    const lead = last.me - last.ks;
+    const md = (d) => +d.slice(2, 4) + '/' + +d.slice(4, 6);
+    const badge = pts.length < 3 && Math.abs(lead) < 0.05 ? '<span class="race-badge even">출발선</span>'
+      : lead >= 0.05 ? `<span class="race-badge win">${lead.toFixed(1)}%p 앞서는 중</span>`
+      : lead <= -0.05 ? `<span class="race-badge lose">${(-lead).toFixed(1)}%p 뒤처지는 중</span>` : '<span class="race-badge even">막상막하</span>';
+    return `<div class="race">
+      <div class="race-head"><b>나 vs 코스피</b>${badge}</div>
+      <div class="race-plot${pts.length < 3 ? ' short' : ''}">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#D9D9D2" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+          <polyline points="${line('ks')}" fill="none" stroke="#9AA0A8" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          <polyline points="${line('me')}" fill="none" stroke="#CC0000" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <i class="rdot ks" style="top:${(Y(last.ks) / H * 100).toFixed(1)}%"></i>
+        <i class="rdot me" style="top:${(Y(last.me) / H * 100).toFixed(1)}%"></i>
+      </div>
+      <div class="race-x num"><span>${md(pts[0].d)} 첫 매수</span><span>오늘</span></div>
+      <div class="race-legend num"><span><i class="me"></i>나 <b style="color:${colorOf(P.my)}">${pct(P.my)}</b></span><span><i class="ks"></i>코스피 (같은 날 샀다면) <b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></span></div>
+    </div>`;
   }
 
   // ---------- UI pieces ----------
@@ -506,8 +583,7 @@
         <div class="ret num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
         <div class="label num">손익 ${(P.pnl >= 0 ? '+' : '') + won(P.pnl)} · 총 산 금액 ${won(S.investedEver)}</div>
         <div class="sep"></div>
-        <div class="vs num"><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div>
-        <div class="vs num"><span>코스피 (같은 날 샀다면)</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div>
+        ${S.investedEver ? raceHTML(P) : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
         <div class="vsline">${vs}</div>
       </section>
       <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
