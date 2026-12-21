@@ -209,7 +209,7 @@ nav.tabs button[aria-current="page"] { color: var(--ink); }
   .sheet, .sheet-bg, .toast { animation: none; }
 }
 
-.act.pass { border: 0; background: var(--down); color: #fff; }
+.act.pass { border: 0; background: #E4E4DE; color: var(--ink2); }
 .insight { display: flex; flex-direction: column; margin-top: 2px; }
 .range { background: var(--bg); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
 .range-line { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #6A707B; }
