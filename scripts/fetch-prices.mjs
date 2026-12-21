@@ -48,7 +48,9 @@ function summarize(c) {
     last: round(last),
     prevClose: round(rows[rows.length - 2][1]),
     lastDate: c.lastDate,
-    closes: closes.slice(-22).map(round),
+    // About one year of daily closes; dates as YYMMDD to keep the file small.
+    dates: rows.map((r) => r[0].slice(2).replace(/-/g, '')),
+    closes: closes.map(round),
     high52: round(c.high52 ?? Math.max(...closes)),
     low52: round(c.low52 ?? Math.min(...closes)),
     ret1m: ret(last, back(rows, 21)),
