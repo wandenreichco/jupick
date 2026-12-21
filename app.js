@@ -136,6 +136,13 @@
     S.lastGrantDate = d;
     return true;
   }
+  function streak() {
+    const set = new Set(S.visitDays);
+    let n = 0;
+    const t = new Date(today() + 'T00:00:00Z');
+    while (set.has(t.toISOString().slice(0, 10))) { n++; t.setUTCDate(t.getUTCDate() - 1); }
+    return n;
+  }
   function recordVisit() {
     const d = today();
     if (!S.visitDays.includes(d)) {
@@ -187,7 +194,8 @@
     save();
     recordVisit();
     if (granted && S.received > daily()) {
-      toast('오늘 가상머니 ' + man(daily()) + ' 들어왔어요' + (S.holdQueue.length ? ' · 어제 산 종목들, 어떻게 됐을까요?' : ''));
+      if (S.holdQueue.length) { view.report = true; S.tab = 'cards'; track('report_shown', { holds: S.holdQueue.length, streak: streak() }); }
+      else toast('오늘 가상머니 ' + man(daily()) + ' 들어왔어요');
     }
   }
 
@@ -482,6 +490,7 @@
       mid = `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#F2F3F6' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
     }
     let bottom = '';
+    if (cur.hold) bottom += kpisHTML(s.code) + newsHTML(s.code, false);
     if (!cur.hold) {
       bottom += kpisHTML(s.code) + prosHTML(s) + newsHTML(s.code, false);
       const c = CROWD[s.code];
@@ -504,7 +513,9 @@
       ${h ? `<p class="lead num" style="font-size:14px">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
       <p class="small flip-hint">시세 기준 ${esc(p.lastDate || '')} · 탭하면 앞면으로 돌아가요</p>
     </div>`;
-    return `<div class="card${view.flipped ? ' flipped' : ''}" id="card" role="group" aria-label="${esc(s.name)} 카드. 탭하면 뒤집혀요">
+    const nudge = !cur.hold && !S.swipes && !view.nudged;
+    if (nudge) view.nudged = true;
+    return `<div class="card${view.flipped ? ' flipped' : ''}${nudge ? ' nudge' : ''}" id="card" role="group" aria-label="${esc(s.name)} 카드. 탭하면 뒤집혀요">
       <div class="flip"><div class="face front" aria-hidden="${!!view.flipped}">
       <div class="tags">${tag}<span class="tag plain">${esc(styleName(s.style))}</span><span class="tag plain">${esc(s.sector)}</span></div>
       <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
@@ -555,7 +566,7 @@
     const actions = cur
       ? `<div class="actions">
           <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}">${cur.hold ? '보류' : '패스'}</button>
-          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}">${cur.hold ? '매도' : '매수'}</button>
+          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</button>
         </div>`
       : '<div style="height:12px"></div>';
     return `<div class="deck-wrap">${head}<div class="stage">${stage}</div>${actions}</div>`;
@@ -591,7 +602,7 @@
       </section>
       <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
       ${rows}
-      <div class="sec-title"><b>내 기록</b><span class="num">${S.visitDays.length}일 접속 · 스와이프 ${S.swipes}번</span></div>
+      <div class="sec-title"><b>내 기록</b><span class="num">${streak() > 1 ? streak() + '일 연속 · ' : ''}${S.visitDays.length}일 접속 · 스와이프 ${S.swipes}번</span></div>
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
@@ -632,6 +643,7 @@
     const f = FUND[code];
     const n = f && f.news && f.news.length ? (all ? f.news : f.news.slice(0, 1)) : [];
     if (!n.length) return '';
+    if (!all) return `<div class="news one"><span class="news-k">요즘 이슈</span><span class="nt">${esc(n[0].t)}</span><span class="nm num">${esc(newsDate(n[0].d))}</span></div>`;
     return `<div class="news${all ? ' all' : ''}"><div class="news-k">요즘 이슈</div>${n.map((x) => (all && x.u
       ? `<a class="nrow" href="${esc(x.u)}" target="_blank" rel="noopener"><span class="nt">${esc(x.t)}</span><span class="nm num">${esc(newsDate(x.d))} · ${esc(x.o || '')}</span></a>`
       : `<div class="nrow"><span class="nt">${esc(x.t)}</span><span class="nm num">${esc(newsDate(x.d))} · ${esc(x.o || '')}</span></div>`)).join('')}</div>`;
@@ -657,6 +669,25 @@
       { k: '1년 최저가', v: priceTxt(p.low52), d: '최근 1년 중 가장 쌌던 값' },
     ];
     return `<div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
+  }
+
+  function reportSheet() {
+    const P = portfolio();
+    const rows = P.rows.slice().sort((a, b) => b.ret - a.ret);
+    const best = rows[0], worst = rows[rows.length - 1];
+    const gap = P.my - P.kospi;
+    const verdict = Math.abs(gap) < 0.05 ? '코스피와 막상막하예요' : gap > 0 ? `코스피를 ${gap.toFixed(1)}%p 이기고 있어요` : `코스피에 ${(-gap).toFixed(1)}%p 지고 있어요`;
+    const st = streak();
+    const line = (label, r) => `<div class="rp-row"><span>${label}</span><b>${esc(r.name)}</b><b class="num" style="color:${colorOf(r.ret)}">${pct(r.ret)}</b></div>`;
+    return `<div class="sheet-bg"><div class="sheet report" role="dialog" aria-modal="true" aria-label="오늘의 성적표">
+      <div class="rp-k">${st > 1 ? st + '일 연속 접속 · ' : ''}오늘의 성적표</div>
+      <div class="rp-big num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
+      <div class="rp-verdict ${gap > 0.05 ? 'win' : gap < -0.05 ? 'lose' : ''}">${verdict}</div>
+      <div class="rp-vs num"><div><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div><div><span>코스피</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div><div><span>보유</span><b>${P.rows.length}종목</b></div></div>
+      ${rows.length > 1 ? `<div class="rp-list">${line('제일 잘한 선택', best)}${line('제일 아쉬운 선택', worst)}</div>` : rows.length ? `<div class="rp-list">${line('내 종목', best)}</div>` : ''}
+      <p class="lead" style="font-size:14px">오늘 가상머니 <b>${man(daily())}</b>이 들어왔어요. 보유종목부터 팔지 들고 갈지 정해요.</p>
+      <button type="button" class="btn" data-act="closeReport">보유종목 확인하기</button>
+    </div></div>`;
   }
 
   function detailSheet(code) {
@@ -720,7 +751,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -743,17 +774,11 @@
     const face = document.querySelector('.face.front');
     if (!face) return;
     const over = () => face.scrollHeight > face.clientHeight + 1;
+    const hide = (sel) => () => face.querySelectorAll(sel).forEach((e) => (e.style.display = 'none'));
+    const plotH = (h) => () => { const c = face.querySelector('.plot'); if (c) c.style.height = h + 'px'; };
     const steps = [
-      () => face.querySelector('.crowd') && (face.querySelector('.crowd').style.display = 'none'),
-      () => face.querySelectorAll('.kpi .d').forEach((e) => (e.style.display = 'none')),
-      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '96px'; },
-      () => face.querySelectorAll('.pc .pl:nth-of-type(3)').forEach((e) => (e.style.display = 'none')),
-      () => face.querySelector('.news') && (face.querySelector('.news').style.display = 'none'),
-      () => face.querySelector('.cwhat') && (face.querySelector('.cwhat').style.display = 'none'),
-      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '76px'; },
-      () => face.querySelector('.kpis') && (face.querySelector('.kpis').style.display = 'none'),
-      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '60px'; },
-      () => { face.querySelectorAll('.hl:nth-of-type(n+2)').forEach((e) => (e.style.display = 'none')); },
+      hide('.crowd'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
+      hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
     ];
     for (const step of steps) { if (!over()) break; step(); }
     const back = document.querySelector('.face.back');
@@ -768,6 +793,7 @@
     let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
     el.addEventListener('pointerdown', (e) => {
       if (view.busy || (e.target.closest && e.target.closest('button, a'))) return;
+      el.classList.remove('nudge');
       drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0;
       el.classList.remove('back');
       try { el.setPointerCapture(e.pointerId); } catch {}
@@ -847,12 +873,13 @@
       track('signup', { income: S.income, styles: S.styles.join(',') });
       startDay(); render(); return;
     }
-    if (a === 'tab') { S.tab = v; save(); render(); return; }
+    if (a === 'tab') { S.tab = v; save(); clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; render(); return; }
     if (a === 'left' || a === 'right') {
       const el = document.getElementById('card');
       if (el) fly(el, a, el.offsetWidth); else act(a);
       return;
     }
+    if (a === 'closeReport') { view.report = false; track('report_closed'); render(); return; }
     if (a === 'detailCode') { openDetail(v); return; }
     if (a === 'period') { view.period = v; track('period', { v }); render(); return; }
     if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
@@ -877,7 +904,7 @@
     if (S.screen !== 'app' || S.tab !== 'cards') return;
     if (e.target.closest && e.target.closest('input, textarea')) return;
     if (e.key === 'Escape' && view.detail) { view.detail = null; render(); return; }
-    if (view.detail) return;
+    if (view.detail || view.report) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const el = document.getElementById('card');
       if (el) { e.preventDefault(); fly(el, e.key === 'ArrowRight' ? 'right' : 'left', el.offsetWidth); }
