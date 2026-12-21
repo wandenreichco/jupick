@@ -282,6 +282,7 @@
   }
 
   // ---------- UI pieces ----------
+  const COIN = '<svg class="coin" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE27A"/><stop offset=".55" stop-color="#F5B700"/><stop offset="1" stop-color="#C98A00"/></linearGradient></defs><circle cx="12" cy="12" r="11" fill="url(#cg)" stroke="#A86F00" stroke-width="1"/><circle cx="12" cy="12" r="7.8" fill="none" stroke="#FFF3B8" stroke-width="1.2" opacity=".9"/><text x="12" y="16" text-anchor="middle" font-size="10.5" font-weight="900" fill="#8A5A00" font-family="inherit">₩</text></svg>';
   const logo = (size) => `<img src="assets/icon.svg" alt="" width="${size}" height="${size}">`;
 
   const PERIODS = [
@@ -384,7 +385,7 @@
   }
 
   function topBar() {
-    return `<header class="top"><div class="logo">${logo(26)}Jupick</div><div class="pill num" aria-label="남은 가상머니">가상머니 ${won(S.cash)}</div></header>
+    return `<header class="top"><div class="logo">${logo(26)}Jupick</div><div class="pill money num" aria-label="남은 가상머니 ${won(S.cash)}">${COIN}<span>${won(S.cash)}</span></div></header>
       ${PRICES && PRICES.sample ? '<p class="notice">지금은 샘플 시세예요. 실제 시세 연결 전 테스트 화면이에요.</p>' : ''}`;
   }
 
