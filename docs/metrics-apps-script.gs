@@ -6,10 +6,12 @@
  * Setup steps: docs/metrics-setup.md
  */
 const SHEET = 'events';
+// Standalone script: the spreadsheet that stores events. Bound scripts can leave this empty.
+const SPREADSHEET_ID = '15ss4RdVPy_BSYxkc0V4CGLu41KnSW8T5OJJHDqWW5Ow';
 const COLS = ['ts', 'date', 'uid', 'type', 'day', 'code', 'dir', 'disc', 'round', 'style', 'extra'];
 
 function sheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SHEET);
   if (!sh) { sh = ss.insertSheet(SHEET); sh.appendRow(COLS); sh.setFrozenRows(1); }
   return sh;
@@ -57,7 +59,9 @@ function rows_() {
   const n = sh.getLastRow();
   if (n < 2) return [];
   return sh.getRange(2, 1, n - 1, COLS.length).getValues().map((r) => {
-    const o = {}; COLS.forEach((c, i) => (o[c] = r[i])); return o;
+    const o = {};
+    COLS.forEach((c, i) => (o[c] = r[i] instanceof Date ? Utilities.formatDate(r[i], 'Asia/Seoul', c === 'date' ? 'yyyy-MM-dd' : "yyyy-MM-dd'T'HH:mm:ss") : r[i]));
+    return o;
   });
 }
 
