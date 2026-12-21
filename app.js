@@ -478,7 +478,7 @@
       const h = S.holdings[s.code];
       const v = h.shares * p.last;
       const r = (v / h.invested - 1) * 100;
-      mid = `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#EFEFEA' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
+      mid = `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#F2F3F6' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
     }
     let bottom = '';
     if (!cur.hold) {
