@@ -24,7 +24,7 @@ body {
 button { font-family: inherit; cursor: pointer; color: inherit; }
 button:focus-visible { outline: 3px solid #FFB020; outline-offset: 2px; }
 .app {
-  position: relative; max-width: 440px; margin: 0 auto; height: 100dvh; min-height: 560px;
+  position: relative; max-width: 440px; margin: 0 auto; height: 100dvh; min-height: 460px;
   background: var(--bg); overflow: hidden; display: flex; flex-direction: column;
 }
 .num { font-variant-numeric: tabular-nums; }
@@ -127,8 +127,13 @@ h2 { margin: 0; font-size: 24px; line-height: 1.35; font-weight: 900; letter-spa
 .pchip { height: 30px; min-width: 44px; padding: 0 8px; border-radius: 8px; border: 0; background: transparent; font-size: 12px; font-weight: 700; color: #6A707B; }
 .pchip[aria-pressed="true"] { background: var(--red); color: #fff; }
 .pret { font-size: 12px; font-weight: 700; white-space: nowrap; }
-.chart { width: calc(100% + 16px); margin: 0 -8px; height: auto; display: block; flex-shrink: 0; font-family: inherit; font-variant-numeric: tabular-nums; }
-@media (max-height: 720px) { .flip-hint { display: none; } .cwhat { display: none; } .chart { max-height: 104px; } .face { gap: 9px; padding: 16px; } }
+.chart { margin: 0 -8px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+.plot { position: relative; height: 118px; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.plot .dot { position: absolute; right: -3px; width: 7px; height: 7px; border-radius: 50%; transform: translateY(-50%); }
+.ylab span { position: absolute; right: 8px; transform: translateY(-115%); font-size: 10.5px; color: #6A707B; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
+.xlab { display: flex; justify-content: space-between; font-size: 10.5px; color: #6A707B; padding: 0 2px; }
+@media (max-height: 720px) { .flip-hint { display: none; } .cwhat { display: none; } .face { gap: 9px; padding: 16px; } }
 .price-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .price-row .p { font-size: 20px; font-weight: 700; }
 .price-row .c { font-size: 16px; font-weight: 700; }
@@ -220,5 +225,7 @@ nav.tabs button[aria-current="page"] { color: var(--ink); }
 .irow em { font-style: normal; font-weight: 700; margin-left: 4px; }
 .face.front { gap: 10px; }
 .face.front .hl { font-size: 13.5px; line-height: 1.45; }
-@media (max-height: 760px) { .insight .irow:last-child { display: none; } }
-@media (max-height: 700px) { .insight { display: none; } }
+
+.face.back.tight .stat .d { display: none; }
+.face.back.tight .cwhat { display: none; }
+.face.back.tight { overflow-y: auto; }

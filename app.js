@@ -303,37 +303,37 @@
   function chart(p) {
     const { per, closes, dates } = periodSeries(p);
     if (closes.length < 2) return '';
-    const W = 330, H = 116, L = 0, R = 330, T = 14, B = 97;
+    const W = 300, H = 100, T = 8, B = 96;
     let mn = Math.min(...closes), mx = Math.max(...closes);
     if (mx === mn) { mx += 1; mn -= 1; }
-    const pad = (mx - mn) * 0.08; mn -= pad; mx += pad;
-    const X = (i) => L + (i * (R - L)) / (closes.length - 1);
+    const pad = (mx - mn) * 0.06; mn -= pad; mx += pad;
+    const X = (i) => (i * W) / (closes.length - 1);
     const Y = (v) => B - ((v - mn) / (mx - mn)) * (B - T);
     const first = closes[0], last = closes[closes.length - 1];
     const r = (last / first - 1) * 100;
     const color = colorOf(r);
     const pts = closes.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
-    let g = '';
-    [mx - pad, (mx + mn) / 2, mn + pad].forEach((v) => {
-      const y = Y(v).toFixed(1);
-      g += `<text x="${R - 2}" y="${(+y - 4).toFixed(1)}" font-size="10.5" fill="#6A707B" text-anchor="end" stroke="#fff" stroke-width="3" paint-order="stroke">${axisPrice(v)}</text>`;
-    });
+    // y labels as HTML so the line can stretch to any height without distorting text
+    const ylab = [mx - pad, (mx + mn) / 2, mn + pad].map((v) => `<span style="top:${((Y(v) / H) * 100).toFixed(1)}%">${axisPrice(v)}</span>`).join('');
+    let xlab = '';
     if (dates.length === closes.length) {
       const ticks = 4;
       for (let t = 0; t < ticks; t++) {
         const i = Math.round((t * (closes.length - 1)) / (ticks - 1));
         const d = ymd(dates[i]);
         if (!d) continue;
-        const lbl = per.id === '1m' ? d.m + '/' + d.d : (per.id === '1y' ? String(dates[i]).slice(0, 2) + '.' : '') + d.m + '월';
-        const anchor = t === 0 ? 'start' : t === ticks - 1 ? 'end' : 'middle';
-        g += `<text x="${X(i).toFixed(1)}" y="${H - 4}" font-size="10.5" fill="#6A707B" text-anchor="${anchor}">${lbl}</text>`;
+        xlab += `<span>${per.id === '1m' ? d.m + '/' + d.d : (per.id === '1y' ? String(dates[i]).slice(0, 2) + '.' : '') + d.m + '월'}</span>`;
       }
     }
-    const area = `${L},${B} ${pts} ${R},${B}`;
     const label = per.label + ' 주가 흐름, ' + pct(r) + ', 최고 ' + priceTxt(Math.max(...closes)) + ', 최저 ' + priceTxt(Math.min(...closes));
     const chips = PERIODS.map((x) => `<button type="button" class="pchip" data-act="period" data-v="${x.id}" aria-pressed="${x.id === per.id}">${x.label}</button>`).join('');
+    const lastY = ((Y(last) / H) * 100).toFixed(1);
     return `<div class="chart-head"><div class="pchips" role="group" aria-label="차트 기간">${chips}</div><span class="pret num" style="color:${color}">${per.label} ${pct(r)}</span></div>
-      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><polygon points="${area}" fill="${color}" opacity="0.07"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(closes.length - 1).toFixed(1)}" cy="${Y(last).toFixed(1)}" r="3" fill="${color}"/>${g}</svg>`;
+      <div class="chart" role="img" aria-label="${esc(label)}">
+        <div class="plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${H} ${pts} ${W},${H}" fill="${color}" opacity="0.07"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+          <i class="dot" style="top:${lastY}%;background:${color}"></i><div class="ylab num">${ylab}</div></div>
+        <div class="xlab num">${xlab}</div>
+      </div>`;
   }
 
   function insightHTML(p) {
@@ -558,6 +558,7 @@
       html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}`;
     }
     $app.innerHTML = html;
+    fitCard();
     bindCard();
   }
 
@@ -566,6 +567,27 @@
     $toast.textContent = msg;
     $toast.hidden = false;
     view.toastTimer = setTimeout(() => { $toast.hidden = true; }, 2600);
+  }
+
+  // Short screens: drop the least important parts until the card front fits.
+  function fitCard() {
+    const face = document.querySelector('.face.front');
+    if (!face) return;
+    const over = () => face.scrollHeight > face.clientHeight + 1;
+    const steps = [
+      () => face.querySelectorAll('.insight .irow').forEach((e, i) => i > 0 && (e.style.display = 'none')),
+      () => face.querySelector('.insight') && (face.querySelector('.insight').style.display = 'none'),
+      () => face.querySelector('.crowd') && (face.querySelector('.crowd').style.display = 'none'),
+      () => face.querySelector('.cwhat') && (face.querySelector('.cwhat').style.display = 'none'),
+      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '92px'; },
+      () => { const h = face.querySelectorAll('.hl'); if (h[2]) h[2].style.display = 'none'; },
+      () => { const h = face.querySelectorAll('.hl'); if (h[1]) h[1].style.display = 'none'; },
+      () => { const c = face.querySelector('.plot'); if (c) c.style.height = '70px'; },
+      () => { face.querySelectorAll('.hl, .hl-title').forEach((e) => (e.style.display = 'none')); },
+    ];
+    for (const step of steps) { if (!over()) break; step(); }
+    const back = document.querySelector('.face.back');
+    if (back && back.scrollHeight > back.clientHeight + 1) back.classList.add('tight');
   }
 
   // ---------- swipe gesture ----------
