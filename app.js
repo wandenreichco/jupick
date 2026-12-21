@@ -1,0 +1,631 @@
+/* Jupick MVP: swipe to pick Korean stocks with daily virtual money. */
+(() => {
+  'use strict';
+
+  const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10 }, window.JUPICK_CONFIG || {});
+  const KEY = 'jupick.v1';
+  const QKEY = 'jupick.queue.v1';
+  const UP = '#CC0000';
+  const DOWN = '#1F5FD1';
+
+  const STYLES = [
+    { id: 'trend', name: '추세추종', desc: '오르는 흐름에 짧게 올라타기' },
+    { id: 'value', name: '가치투자', desc: '싸게 사서 오래 들고 가기' },
+    { id: 'growth', name: '성장주', desc: '앞으로 크게 클 회사' },
+    { id: 'div', name: '배당', desc: '꼬박꼬박 배당금 받기' },
+    { id: 'theme', name: '테마', desc: '요즘 뉴스에 자주 나오는 이슈' },
+    { id: 'etf', name: 'ETF', desc: '여러 종목을 한 번에 담아 분산' },
+  ];
+  const INCOMES = [
+    { id: 'none', label: '소득 없음 · 학생', daily: 100000 },
+    { id: 'lt200', label: '월 200만원 미만', daily: 100000 },
+    { id: '200', label: '월 200~300만원', daily: 125000 },
+    { id: '300', label: '월 300~400만원', daily: 175000 },
+    { id: '400', label: '월 400~500만원', daily: 225000 },
+    { id: '500', label: '월 500만원 이상', daily: 250000 },
+  ];
+
+  // ---------- helpers ----------
+  const $app = document.getElementById('app');
+  const $toast = document.getElementById('toast');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const won = (n) => Math.round(n).toLocaleString('ko-KR') + '원';
+  const man = (n) => {
+    const v = Math.round(n / 1000) / 10;
+    return (Number.isInteger(v) ? v : v.toFixed(1)) + '만원';
+  };
+  const pct = (v) => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10).toFixed(1) + '%';
+  const priceTxt = (p) => (p >= 1000 ? won(p) : p.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + '원');
+  const colorOf = (v) => (v > 0.05 ? UP : v < -0.05 ? DOWN : '#3A3F4A');
+  const styleName = (id) => (STYLES.find((s) => s.id === id) || {}).name || '';
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+  function kstParts(d = new Date()) {
+    const k = new Date(d.getTime() + 9 * 3600 * 1000);
+    return { date: k.toISOString().slice(0, 10), dow: k.getUTCDay(), min: k.getUTCHours() * 60 + k.getUTCMinutes() };
+  }
+  const today = () => kstParts().date;
+  function marketOpen() {
+    const p = kstParts();
+    return p.dow >= 1 && p.dow <= 5 && p.min >= 9 * 60 && p.min < 15 * 60 + 30;
+  }
+  const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+
+  function seeded(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function shuffle(arr, rnd) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  // ---------- state ----------
+  function blank() {
+    return {
+      v: 1, uid: uuid(), createdAt: null, signupDate: null, screen: 'welcome', tab: 'cards',
+      income: null, styles: [], cash: 0, received: 0, lastGrantDate: null, visitDays: [],
+      holdings: {}, realized: 0, kRealized: 0, investedEver: 0, trades: [],
+      deckDate: null, deck: [], pos: 0, round: 1, seen: {},
+      holdDate: null, holdQueue: [], holdTotal: 0,
+      swipes: 0, surveyDone: false,
+    };
+  }
+  let S;
+  try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch { S = blank(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+  let STOCKS = [];
+  let PRICES = null;
+  let CROWD = {};
+  const view = { detail: null, toastTimer: 0, busy: false };
+
+  // ---------- metrics ----------
+  function track(type, data = {}) {
+    const ev = { uid: S.uid, type, ts: new Date().toISOString(), date: today(), day: S.signupDate ? daysBetween(S.signupDate, today()) : null, ...data };
+    let q = [];
+    try { q = JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch {}
+    q.push(ev);
+    if (q.length > 500) q = q.slice(-500);
+    try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch {}
+    scheduleFlush();
+  }
+  let flushTimer = 0;
+  function scheduleFlush() { clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500); }
+  function flush() {
+    if (!CFG.metricsUrl) return;
+    let q = [];
+    try { q = JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch {}
+    if (!q.length) return;
+    const body = JSON.stringify({ events: q });
+    let ok = false;
+    try { ok = navigator.sendBeacon && navigator.sendBeacon(CFG.metricsUrl, new Blob([body], { type: 'text/plain' })); } catch {}
+    if (!ok) {
+      try { fetch(CFG.metricsUrl, { method: 'POST', mode: 'no-cors', body, headers: { 'Content-Type': 'text/plain' }, keepalive: true }); ok = true; } catch {}
+    }
+    if (ok) localStorage.setItem(QKEY, '[]');
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+
+  async function loadCrowd() {
+    if (!CFG.metricsUrl) return;
+    try {
+      const r = await fetch(CFG.metricsUrl + (CFG.metricsUrl.includes('?') ? '&' : '?') + 'action=crowd');
+      const j = await r.json();
+      if (j && typeof j === 'object') { CROWD = j.crowd || {}; render(); }
+    } catch {}
+  }
+
+  // ---------- data ----------
+  const stock = (code) => STOCKS.find((s) => s.code === code);
+  const pr = (code) => PRICES && PRICES.stocks && PRICES.stocks[code];
+  const priceOf = (code) => (pr(code) ? pr(code).last : null);
+  const kospiNow = () => (PRICES && PRICES.kospi ? PRICES.kospi.last : null);
+  const tradable = () => STOCKS.filter((s) => pr(s.code));
+  const daily = () => (INCOMES.find((x) => x.id === S.income) || INCOMES[0]).daily;
+
+  // ---------- daily flow ----------
+  function grantIfNewDay() {
+    const d = today();
+    if (S.lastGrantDate === d) return false;
+    S.cash += daily();
+    S.received += daily();
+    S.lastGrantDate = d;
+    return true;
+  }
+  function recordVisit() {
+    const d = today();
+    if (!S.visitDays.includes(d)) {
+      S.visitDays.push(d);
+      if (S.visitDays.length > 60) S.visitDays = S.visitDays.slice(-60);
+      track('visit_day', { visits: S.visitDays.length });
+    }
+    track('open');
+  }
+
+  function buildRound() {
+    const d = today();
+    if (S.deckDate !== d) { S.deckDate = d; S.round = 1; S.seen = {}; }
+    const rnd = seeded(S.uid + d + S.round);
+    const picked = S.styles.length ? S.styles : STYLES.map((s) => s.id);
+    const recent = new Set(Object.keys(S.seen));
+    const held = new Set(Object.keys(S.holdings));
+    const fresh = tradable().filter((s) => !recent.has(s.code) && !held.has(s.code));
+    let mine = shuffle(fresh.filter((s) => picked.includes(s.style)), rnd);
+    let other = shuffle(fresh.filter((s) => !picked.includes(s.style)), rnd);
+    if (mine.length + other.length < CFG.cardsPerRound) {
+      // Pools ran out today: allow cards seen earlier today, still skipping holdings.
+      const again = shuffle(tradable().filter((s) => !held.has(s.code)), rnd);
+      mine = mine.concat(again.filter((s) => picked.includes(s.style) && !mine.includes(s)));
+      other = other.concat(again.filter((s) => !picked.includes(s.style) && !other.includes(s)));
+    }
+    const discSlots = new Set([2, 6]);
+    if (rnd() < 0.5) discSlots.add(9);
+    const deck = [];
+    for (let i = 0; i < CFG.cardsPerRound; i++) {
+      let s = discSlots.has(i) ? other.shift() : mine.shift();
+      if (!s) s = mine.shift() || other.shift();
+      if (!s) break;
+      deck.push({ code: s.code, disc: !picked.includes(s.style) });
+    }
+    S.deck = deck;
+    S.pos = 0;
+  }
+
+  function startDay() {
+    const granted = grantIfNewDay();
+    const d = today();
+    if (S.deckDate !== d) buildRound();
+    if (S.holdDate !== d) {
+      S.holdDate = d;
+      S.holdQueue = Object.keys(S.holdings).filter((c) => pr(c));
+      S.holdTotal = S.holdQueue.length;
+    }
+    save();
+    recordVisit();
+    if (granted && S.received > daily()) {
+      toast('오늘 가상머니 ' + man(daily()) + ' 들어왔어요' + (S.holdQueue.length ? ' · 보유종목부터 볼게요' : ''));
+    }
+  }
+
+  // ---------- trading ----------
+  function current() {
+    if (S.holdQueue.length) {
+      const s = stock(S.holdQueue[0]);
+      if (s && S.holdings[s.code]) return { s, hold: true };
+      S.holdQueue.shift();
+      return current();
+    }
+    const c = S.deck[S.pos];
+    return c && stock(c.code) ? { s: stock(c.code), disc: c.disc } : null;
+  }
+
+  function fillNote(price) {
+    if (marketOpen()) return '지연 시세 ' + priceTxt(price) + '에 샀어요';
+    return '장이 닫혀 있어서 마지막 종가 ' + priceTxt(price) + '에 체결돼요';
+  }
+
+  function act(dir) {
+    const cur = current();
+    if (!cur) return;
+    const s = cur.s;
+    const price = priceOf(s.code);
+    const k = kospiNow();
+    S.swipes++;
+    if (cur.hold) {
+      S.holdQueue.shift();
+      if (dir === 'right') {
+        const h = S.holdings[s.code];
+        const val = h.shares * price;
+        const kVal = k && h.kUnits ? h.kUnits * k : h.invested;
+        S.cash += val;
+        S.realized += val - h.invested;
+        S.kRealized += kVal - h.invested;
+        delete S.holdings[s.code];
+        S.trades.push({ t: 'sell', code: s.code, amt: Math.round(val), price, at: Date.now() });
+        toast(s.name + ' 팔았어요 · ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')');
+        track('swipe', { code: s.code, dir: 'sell', ret: Math.round((val / h.invested - 1) * 1000) / 10 });
+      } else {
+        toast(s.name + ' 계속 들고 갈게요');
+        track('swipe', { code: s.code, dir: 'keep' });
+      }
+    } else {
+      S.pos++;
+      S.seen[s.code] = 1;
+      const amt = CFG.buyAmount;
+      if (dir === 'right') {
+        if (S.cash < amt) {
+          toast('가상머니가 부족해서 못 샀어요. 내일 또 들어와요!');
+          track('swipe', { code: s.code, dir: 'buy_fail', disc: !!cur.disc, round: S.round });
+        } else {
+          const h = S.holdings[s.code] || { invested: 0, shares: 0, kUnits: 0, since: Date.now() };
+          h.invested += amt;
+          h.shares += amt / price;
+          h.kUnits += k ? amt / k : 0;
+          S.holdings[s.code] = h;
+          S.cash -= amt;
+          S.investedEver += amt;
+          S.trades.push({ t: 'buy', code: s.code, amt, price, at: Date.now() });
+          if (S.trades.length > 300) S.trades = S.trades.slice(-300);
+          toast('샀다! ' + s.name + ' ' + man(amt) + '어치 · ' + fillNote(price));
+          if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+          track('swipe', { code: s.code, dir: 'buy', disc: !!cur.disc, round: S.round, style: s.style });
+        }
+      } else {
+        track('swipe', { code: s.code, dir: 'pass', disc: !!cur.disc, round: S.round, style: s.style });
+      }
+    }
+    save();
+    render();
+  }
+
+  // ---------- portfolio math ----------
+  function portfolio() {
+    const k = kospiNow();
+    let value = 0, invested = 0, kValue = 0;
+    const rows = Object.keys(S.holdings).map((code) => {
+      const h = S.holdings[code];
+      const s = stock(code);
+      const p = priceOf(code);
+      const v = p ? h.shares * p : h.invested;
+      value += v; invested += h.invested;
+      kValue += k && h.kUnits ? h.kUnits * k : h.invested;
+      return { code, name: s ? s.name : code, invested: h.invested, value: v, ret: (v / h.invested - 1) * 100 };
+    }).sort((a, b) => b.value - a.value);
+    const pnl = value - invested + S.realized;
+    const kPnl = kValue - invested + S.kRealized;
+    const base = S.investedEver || 0;
+    return { rows, value, invested, pnl, my: base ? (pnl / base) * 100 : 0, kospi: base ? (kPnl / base) * 100 : 0, total: S.cash + value };
+  }
+
+  // ---------- UI pieces ----------
+  const ICON_UP = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+  const logo = (size) => `<img src="assets/icon.svg" alt="" width="${size}" height="${size}">`;
+
+  function spark(closes, color) {
+    if (!closes || closes.length < 2) return '';
+    const mn = Math.min(...closes), mx = Math.max(...closes);
+    const pts = closes.map((y, i) => ((i * 300) / (closes.length - 1)).toFixed(1) + ',' + (78 - ((y - mn) / (mx - mn || 1)) * 70).toFixed(1)).join(' ');
+    const first = closes[0], last = closes[closes.length - 1];
+    const label = '최근 한 달 주가 흐름, ' + pct((last / first - 1) * 100);
+    return `<svg class="spark" viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  function cardHTML(cur) {
+    const s = cur.s;
+    const p = pr(s.code);
+    const ch = (p.last / p.prevClose - 1) * 100;
+    const color = colorOf(ch);
+    const tag = cur.hold ? '<span class="tag hold">내 보유종목</span>' : cur.disc ? '<span class="tag disc">새로운 발견</span>' : '<span class="tag mine">내 스타일</span>';
+    let mid = '';
+    if (cur.hold) {
+      const h = S.holdings[s.code];
+      const v = h.shares * p.last;
+      const r = (v / h.invested - 1) * 100;
+      mid = `<div class="holdbox" style="background:${r >= 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
+    }
+    let bottom = '';
+    if (!cur.hold) {
+      bottom += `<div class="hl-title">Investment Highlight</div>${s.hl.map((t) => `<div class="hl">${esc(t)}</div>`).join('')}`;
+      const c = CROWD[s.code];
+      if (c && c[0] >= 5) {
+        const bp = Math.round((c[1] / c[0]) * 100);
+        bottom += `<div class="crowd"><div class="row"><span>이 카드 본 사람 중</span><b>${bp}%가 샀어요</b></div><div class="bar"><i style="width:${bp}%"></i></div></div>`;
+      }
+    }
+    const stamps = cur.hold
+      ? '<div class="stamp r" style="color:#16181D">팔았다</div><div class="stamp l">보류</div>'
+      : '<div class="stamp r">샀다!</div><div class="stamp l">패스</div><div class="stamp u">자세히</div>';
+    return `<div class="card" id="card" aria-label="${esc(s.name)} 카드">
+      ${stamps}
+      <div class="tags">${tag}<span class="tag plain">${esc(styleName(s.style))}</span><span class="tag plain">${esc(s.sector)}</span></div>
+      <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
+      ${mid}
+      ${spark(p.closes, color)}
+      <div class="price-row num"><span class="p">${priceTxt(p.last)}</span><span class="c" style="color:${color}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘 · 지연 시세' : '마지막 종가'}</span></div>
+      ${bottom}
+    </div>`;
+  }
+
+  function topBar() {
+    return `<header class="top"><div class="logo">${logo(26)}Jupick</div><div class="pill num" aria-label="남은 가상머니">가상머니 ${won(S.cash)}</div></header>
+      ${PRICES && PRICES.sample ? '<p class="notice">지금은 샘플 시세예요. 실제 시세 연결 전 테스트 화면이에요.</p>' : ''}`;
+  }
+
+  function tabs() {
+    const cur = (t) => (S.tab === t ? ' aria-current="page"' : '');
+    return `<nav class="tabs" aria-label="메뉴">
+      <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>카드</button>
+      <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
+    </nav>`;
+  }
+
+  function cardsTab() {
+    const cur = current();
+    let head;
+    if (cur && cur.hold) {
+      head = `<div class="deck-head"><span>보유종목 먼저 확인해요 · ${S.holdTotal - S.holdQueue.length + 1}/${S.holdTotal}</span><button type="button" class="chip-btn" data-act="skipHolds">넘기기</button></div>`;
+    } else {
+      head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">한 번에 ${man(CFG.buyAmount)}어치</span></div>`;
+    }
+    let stage;
+    if (cur) {
+      stage = `<div class="under"></div>${cardHTML(cur)}`;
+    } else {
+      stage = `<div class="done"><b>오늘 카드 다 봤어요</b><p class="lead">내일 새 카드와 가상머니 ${man(daily())}이 와요. 더 넘겨보고 싶다면 카드를 더 받아도 돼요.</p>
+        <div class="btns"><button type="button" class="btn" data-act="more">카드 ${CFG.cardsPerRound}장 더 보기</button><button type="button" class="btn ghost" data-act="tab" data-v="port">내 포트폴리오 보기</button></div></div>`;
+    }
+    const actions = cur
+      ? `<div class="actions">
+          <button type="button" class="act" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}">${cur.hold ? '보류' : '패스'}</button>
+          <button type="button" class="act round" data-act="detail" aria-label="자세히 보기">${ICON_UP}</button>
+          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}">${cur.hold ? '팔았다' : '샀다!'}</button>
+        </div>`
+      : '<div style="height:12px"></div>';
+    return `<div class="deck-wrap">${head}<div class="stage">${stage}</div>${actions}</div>`;
+  }
+
+  function portTab() {
+    const P = portfolio();
+    const gap = P.my - P.kospi;
+    const vs = !S.investedEver ? '종목을 사면 같은 날 같은 돈으로 코스피를 샀을 때와 비교해 드려요'
+      : Math.abs(gap) < 0.05 ? '코스피와 비슷하게 가고 있어요'
+      : gap > 0 ? '코스피보다 ' + gap.toFixed(1) + '%p 앞서고 있어요' : '코스피보다 ' + (-gap).toFixed(1) + '%p 뒤처지고 있어요';
+    const rows = P.rows.length
+      ? P.rows.map((r) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}"><div><div class="n">${esc(r.name)}</div><div class="m num">산 금액 ${won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div></div></button>`).join('')
+      : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘겨보세요.</div>';
+    const days = S.signupDate ? daysBetween(S.signupDate, today()) : 0;
+    const survey = days >= 7 && !S.surveyDone
+      ? `<div class="survey"><b>Jupick이 내일 없어진다면 어떨 것 같아요?</b><div class="opts">
+          <button type="button" class="opt" data-act="survey" data-v="very">많이 아쉬울 것 같아요</button>
+          <button type="button" class="opt" data-act="survey" data-v="some">조금 아쉬울 것 같아요</button>
+          <button type="button" class="opt" data-act="survey" data-v="no">별로 안 아쉬워요</button></div></div>`
+      : '';
+    return `<div class="scroll">
+      ${survey}
+      <section class="panel" aria-label="내 수익률">
+        <div class="label">내 수익률</div>
+        <div class="ret num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
+        <div class="label num">손익 ${(P.pnl >= 0 ? '+' : '') + won(P.pnl)} · 총 산 금액 ${won(S.investedEver)}</div>
+        <div class="sep"></div>
+        <div class="vs num"><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div>
+        <div class="vs num"><span>코스피 (같은 날 샀다면)</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div>
+        <div class="vsline">${vs}</div>
+      </section>
+      <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
+      ${rows}
+      <div class="sec-title"><b>내 기록</b><span class="num">${S.visitDays.length}일 접속 · 스와이프 ${S.swipes}번</span></div>
+      <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
+      <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
+      <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
+    </div>`;
+  }
+
+  function detailSheet(code) {
+    const s = stock(code);
+    const p = pr(code);
+    if (!s || !p) return '';
+    const fmtR = (v) => (v == null ? '-' : pct(v));
+    const fromHigh = p.high52 ? ((p.last / p.high52 - 1) * 100) : null;
+    const stats = [
+      { k: '1개월 수익률', v: fmtR(p.ret1m), d: '한 달 전에 샀다면' },
+      { k: '3개월 수익률', v: fmtR(p.ret3m), d: '세 달 전에 샀다면' },
+      { k: '1년 수익률', v: fmtR(p.ret1y), d: '1년 전에 샀다면' },
+      { k: '1년 최고가 대비', v: fromHigh == null ? '-' : pct(fromHigh), d: '최고점에서 얼마나 내려왔나' },
+      { k: '1년 최고가', v: priceTxt(p.high52), d: '최근 1년 중 가장 비쌌던 값' },
+      { k: '1년 최저가', v: priceTxt(p.low52), d: '최근 1년 중 가장 쌌던 값' },
+    ];
+    const h = S.holdings[code];
+    return `<div class="sheet-bg" data-act="closeDetail"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(s.name)} 자세히">
+      <div class="sheet-head"><b>${esc(s.name)} 자세히</b><button type="button" class="close" data-act="closeDetail">닫기</button></div>
+      <p class="lead">${esc(s.what)} · ${esc(s.sector)}</p>
+      <div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>
+      ${h ? `<p class="lead num">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
+      <p class="small">시세 기준: ${esc(p.lastDate || '')} · 지연 시세</p>
+    </div></div>`;
+  }
+
+  // ---------- screens ----------
+  function render() {
+    if (!STOCKS.length || !PRICES) { $app.innerHTML = '<div class="loading">불러오는 중…</div>'; return; }
+    let html = '';
+    if (S.screen === 'welcome') {
+      html = `<main class="screen">
+        <div class="brand">${logo(36)}Jupick</div>
+        <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:18px">
+          <div class="hero" aria-hidden="true"><div class="back"></div><div class="front"><svg width="140" height="60" viewBox="0 0 140 60"><polyline points="0,50 20,44 40,47 60,30 80,34 100,18 120,22 140,6" fill="none" stroke="#CC0000" stroke-width="3" stroke-linejoin="round"/></svg>오른쪽으로 넘기면 샀다!</div></div>
+          <h1>주식, 넘기면서<br>골라보세요</h1>
+          <p class="lead">매일 받는 가상머니로 사고팔아 보고, 내 감이 코스피보다 나은지 확인해요. 진짜 돈은 안 들어요.</p>
+        </div>
+        <button type="button" class="btn" data-act="go" data-v="income">시작하기</button>
+      </main>`;
+    } else if (S.screen === 'income') {
+      html = `<main class="screen">
+        <div class="steps" aria-hidden="true"><i class="on"></i><i></i></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><h2>한 달 소득이 어느 정도예요?</h2>
+        <p class="lead">월소득을 20일로 나눈 만큼 매일 가상머니를 드려요. 실제 내 돈 감각으로 연습하기 위해서예요.</p></div>
+        <div class="opts grow" role="radiogroup" aria-label="월 소득">
+          ${INCOMES.map((x) => `<button type="button" class="opt" role="radio" aria-checked="${S.income === x.id}" data-act="income" data-v="${x.id}"><span>${x.label}</span><b class="num">하루 ${man(x.daily)}</b></button>`).join('')}
+        </div>
+        <p class="small">소득 정보는 지급액 계산에만 써요.</p>
+        <button type="button" class="btn" data-act="go" data-v="style" aria-disabled="${!S.income}">다음</button>
+      </main>`;
+    } else if (S.screen === 'style') {
+      const n = S.styles.length;
+      html = `<main class="screen" style="gap:18px">
+        <div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><h2>어떤 스타일이 끌려요?</h2>
+        <p class="lead">여러 개 골라도 돼요. 고른 스타일 위주로 카드를 보여드려요.</p></div>
+        <div class="style-grid">${STYLES.map((x) => `<button type="button" class="style-opt" aria-pressed="${S.styles.includes(x.id)}" data-act="style" data-v="${x.id}"><b>${x.name}</b><span>${x.desc}</span></button>`).join('')}</div>
+        <div class="grow"></div>
+        <button type="button" class="btn" data-act="go" data-v="ready" aria-disabled="${!n}">${n ? n + '개 골랐어요 · 다음' : '하나 이상 골라주세요'}</button>
+      </main>`;
+    } else if (S.screen === 'ready') {
+      html = `<main class="screen" style="gap:22px">
+        <div style="display:flex;flex-direction:column;gap:8px"><p class="lead">오늘 받을 가상머니</p><div class="big-money num">${won(daily())}</div>
+        <p class="lead">매일 들어오고, 안 쓴 돈은 사라지지 않고 계속 쌓여요.</p></div>
+        <div class="grow" style="display:flex;flex-direction:column;gap:12px">
+          <div class="how"><div class="ic red"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#CC0000" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div><div><b>오른쪽으로 넘기면 샀다</b><span>가상머니 ${man(CFG.buyAmount)}어치를 바로 사요</span></div></div>
+          <div class="how"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A3F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></div><div><b>왼쪽으로 넘기면 패스</b><span>관심 없으면 넘겨요</span></div></div>
+          <div class="how"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A3F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div><div><b>위로 올리면 자세히</b><span>최근 수익률, 1년 최고·최저가를 봐요</span></div></div>
+        </div>
+        <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
+      </main>`;
+    } else {
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}`;
+    }
+    $app.innerHTML = html;
+    bindCard();
+  }
+
+  function toast(msg) {
+    clearTimeout(view.toastTimer);
+    $toast.textContent = msg;
+    $toast.hidden = false;
+    view.toastTimer = setTimeout(() => { $toast.hidden = true; }, 2600);
+  }
+
+  // ---------- swipe gesture ----------
+  function bindCard() {
+    const el = document.getElementById('card');
+    if (!el) return;
+    const stR = el.querySelector('.stamp.r'), stL = el.querySelector('.stamp.l'), stU = el.querySelector('.stamp.u');
+    let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
+    el.addEventListener('pointerdown', (e) => {
+      if (view.busy) return;
+      drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0;
+      el.classList.remove('back');
+      try { el.setPointerCapture(e.pointerId); } catch {}
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      dx = e.clientX - sx; dy = e.clientY - sy;
+      el.style.transform = `translate(${dx}px, ${Math.min(dy, 0) * 0.5}px) rotate(${(dx / 18).toFixed(1)}deg)`;
+      if (stR) stR.style.opacity = Math.max(0, Math.min(1, dx / 80));
+      if (stL) stL.style.opacity = Math.max(0, Math.min(1, -dx / 80));
+      if (stU) stU.style.opacity = Math.abs(dx) < 40 ? Math.max(0, Math.min(1, -dy / 90)) : 0;
+    });
+    const end = () => {
+      if (!drag) return;
+      drag = false;
+      const w = el.offsetWidth || 340;
+      if (dx > 90) fly(el, 'right', w);
+      else if (dx < -90) fly(el, 'left', w);
+      else {
+        el.classList.add('back');
+        el.style.transform = '';
+        [stR, stL, stU].forEach((s) => s && (s.style.opacity = 0));
+        if (dy < -90 && Math.abs(dx) < 60) openDetail();
+      }
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  function fly(el, dir, w) {
+    if (view.busy) return;
+    view.busy = true;
+    const x = (dir === 'right' ? 1 : -1) * (w * 1.4);
+    el.classList.add('fly');
+    el.style.transform = `translate(${x}px, -20px) rotate(${dir === 'right' ? 22 : -22}deg)`;
+    el.style.opacity = '0';
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => { view.busy = false; act(dir); }, reduce ? 0 : 230);
+  }
+
+  function openDetail(code) {
+    const cur = current();
+    view.detail = code || (cur && cur.s.code);
+    if (view.detail) track('detail', { code: view.detail });
+    render();
+  }
+
+  // ---------- events ----------
+  $app.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = b.dataset.act, v = b.dataset.v;
+    if (a === 'closeDetail') {
+      if (b.classList.contains('sheet-bg') && e.target !== b) return;
+      view.detail = null; render(); return;
+    }
+    if (a === 'go') {
+      if (b.getAttribute('aria-disabled') === 'true') { toast(v === 'style' ? '소득 구간을 골라주세요' : '스타일을 하나 이상 골라주세요'); return; }
+      S.screen = v; save(); render(); window.scrollTo(0, 0);
+      if (v === 'income') track('start');
+      return;
+    }
+    if (a === 'income') { S.income = v; save(); render(); return; }
+    if (a === 'style') { S.styles = S.styles.includes(v) ? S.styles.filter((x) => x !== v) : S.styles.concat(v); save(); render(); return; }
+    if (a === 'start') {
+      S.screen = 'app'; S.tab = 'cards'; S.createdAt = new Date().toISOString(); S.signupDate = today();
+      track('signup', { income: S.income, styles: S.styles.join(',') });
+      startDay(); render(); return;
+    }
+    if (a === 'tab') { S.tab = v; save(); render(); return; }
+    if (a === 'left' || a === 'right') {
+      const el = document.getElementById('card');
+      if (el) fly(el, a, el.offsetWidth); else act(a);
+      return;
+    }
+    if (a === 'detail') { openDetail(); return; }
+    if (a === 'detailCode') { openDetail(v); return; }
+    if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
+    if (a === 'more') { S.round++; buildRound(); save(); track('more_cards', { round: S.round }); render(); return; }
+    if (a === 'survey') { S.surveyDone = true; save(); track('survey', { answer: v }); toast('답해주셔서 고마워요!'); render(); return; }
+    if (a === 'share') {
+      track('share');
+      const data = { title: 'Jupick', text: '주식, 넘기면서 골라보세요. 가상머니로 하는 모의투자 앱이에요.', url: location.origin + location.pathname };
+      if (navigator.share) navigator.share(data).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(data.url).then(() => toast('링크를 복사했어요'), () => {});
+      return;
+    }
+    if (a === 'reset') {
+      if (!confirm('지금까지 산 종목과 가상머니가 모두 지워져요. 처음부터 할까요?')) return;
+      track('reset');
+      const uid = S.uid;
+      S = blank(); S.uid = uid; save(); render(); return;
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (S.screen !== 'app' || S.tab !== 'cards') return;
+    if (e.target.closest && e.target.closest('input, textarea')) return;
+    if (e.key === 'Escape' && view.detail) { view.detail = null; render(); return; }
+    if (view.detail) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      const el = document.getElementById('card');
+      if (el) { e.preventDefault(); fly(el, e.key === 'ArrowRight' ? 'right' : 'left', el.offsetWidth); }
+    } else if (e.key === 'ArrowUp') { e.preventDefault(); openDetail(); }
+  });
+
+  // A new day can start while the tab stays open.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.screen === 'app' && PRICES) {
+      if (S.lastGrantDate !== today()) { startDay(); render(); }
+    }
+  });
+
+  // ---------- boot ----------
+  async function boot() {
+    render();
+    const bust = '?t=' + Math.floor(Date.now() / 600000);
+    try {
+      const [st, px] = await Promise.all([
+        fetch('data/stocks.json' + bust).then((r) => r.json()),
+        fetch('data/prices.json' + bust).then((r) => r.json()),
+      ]);
+      STOCKS = st; PRICES = px;
+    } catch (err) {
+      $app.innerHTML = '<div class="loading">시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>';
+      return;
+    }
+    if (S.screen === 'app') startDay();
+    render();
+    loadCrowd();
+    flush();
+  }
+  boot();
+})();
