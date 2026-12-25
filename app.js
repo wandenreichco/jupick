@@ -3,12 +3,14 @@
   'use strict';
 
   const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10 }, window.JUPICK_CONFIG || {});
-  // Preview of bigger changes, opened with ?next=1. It keeps its own save and sends no metrics,
-  // so trying it never touches a real user's portfolio or the test numbers.
-  const NEXT = /[?&]next=1/.test(location.search);
-  if (NEXT) CFG.metricsUrl = '';
-  const KEY = NEXT ? 'jupick.next.v1' : 'jupick.v1';
-  const QKEY = NEXT ? 'jupick.next.queue.v1' : 'jupick.queue.v1';
+  // ?next=1 opens a sandbox for trying bigger changes: its own save and no metrics,
+  // so it never touches a real user's portfolio or the test numbers.
+  const PREVIEW = /[?&]next=1/.test(location.search);
+  if (PREVIEW) CFG.metricsUrl = '';
+  const KEY = PREVIEW ? 'jupick.next.v1' : 'jupick.v1';
+  const QKEY = PREVIEW ? 'jupick.next.queue.v1' : 'jupick.queue.v1';
+  // Try-before-sign-up and the calmer card front went live on 2026-12-25.
+  const NEXT = true;
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
 
@@ -199,6 +201,7 @@
     recordVisit();
     if (granted && S.received > daily()) {
       if (S.holdQueue.length) { view.report = true; S.tab = 'cards'; track('report_shown', { holds: S.holdQueue.length, streak: streak() }); }
+      else if (S.trial && S.swipes >= 3) view.ask = true;
       else toast('오늘 가상머니 ' + man(daily()) + ' 들어왔어요');
     }
   }
@@ -746,7 +749,7 @@
           <h1>주식, 넘기면서<br>골라보세요</h1>
           <p class="lead">매일 받는 가상머니로 사고팔아 보고, 내 감이 코스피보다 나은지 확인해요. 진짜 돈은 안 들어요.</p>
         </div>
-        ${NEXT ? '<button type="button" class="btn" data-act="try">가입 없이 바로 넘겨보기</button><p class="small" style="text-align:center">카드 3장을 넘겨본 다음에 내 스타일을 골라요</p>' : '<button type="button" class="btn" data-act="go" data-v="income">시작하기</button>'}
+        ${NEXT ? '<p class="small" style="text-align:center">가입 없이 카드부터 넘겨봐요</p><button type="button" class="btn" data-act="try">바로 넘겨보기</button>' : '<button type="button" class="btn" data-act="go" data-v="income">시작하기</button>'}
       </main>`;
     } else if (S.screen === 'income') {
       html = `<main class="screen">
@@ -915,6 +918,7 @@
     if (a === 'try') {
       S.trial = true; S.income = null; S.styles = []; S.screen = 'app'; S.tab = 'cards';
       S.createdAt = new Date().toISOString(); S.signupDate = today();
+      track('start'); track('try');
       startDay(); S.trialDaily = daily(); save(); render(); return;
     }
     if (a === 'askLater') { view.ask = false; render(); return; }
@@ -923,7 +927,9 @@
       // Came back from the trial: top the money up to the chosen bracket and deal cards for the chosen styles.
       const extra = daily() - (S.trialDaily || 0);
       S.cash += extra; S.received += extra; S.trial = false; S.screen = 'app'; S.tab = 'cards';
-      S.round += 1; buildRound(); save(); render();
+      S.round += 1; buildRound(); save();
+      track('signup', { income: S.income, styles: S.styles.join(','), after: S.swipes });
+      render();
       toast('내 스타일 카드로 바꿨어요' + (extra > 0 ? ' · 가상머니 +' + man(extra) : ''), { quick: true });
       return;
     }
