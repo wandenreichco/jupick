@@ -3,8 +3,12 @@
   'use strict';
 
   const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10 }, window.JUPICK_CONFIG || {});
-  const KEY = 'jupick.v1';
-  const QKEY = 'jupick.queue.v1';
+  // Preview of bigger changes, opened with ?next=1. It keeps its own save and sends no metrics,
+  // so trying it never touches a real user's portfolio or the test numbers.
+  const NEXT = /[?&]next=1/.test(location.search);
+  if (NEXT) CFG.metricsUrl = '';
+  const KEY = NEXT ? 'jupick.next.v1' : 'jupick.v1';
+  const QKEY = NEXT ? 'jupick.next.queue.v1' : 'jupick.queue.v1';
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
 
@@ -224,6 +228,7 @@
     const snap = JSON.stringify(S);
     view.flipped = false;
     S.swipes++;
+    if (S.trial && (S.swipes === 3 || S.swipes === 10)) view.ask = true;
     const d = today();
     if (!S.day || S.day.date !== d) S.day = { date: d, buy: 0, pass: 0, bought: [] };
     if (cur.hold) {
@@ -502,7 +507,9 @@
     let bottom = '';
     if (cur.hold) bottom += kpisHTML(s.code) + newsHTML(s.code, false);
     if (!cur.hold) {
-      bottom += kpisHTML(s.code) + prosHTML(s) + newsHTML(s.code, false);
+      bottom += NEXT
+        ? `<div class="take"><div class="tk good"><b>좋은 점</b><span>${esc((s.good || s.hl || [''])[0])}</span></div><div class="tk risk"><b>조심할 점</b><span>${esc((s.risk || [''])[0])}</span></div></div><div class="more">탭하면 숫자·뉴스·1년 흐름</div>`
+        : kpisHTML(s.code) + prosHTML(s) + newsHTML(s.code, false);
       const c = CROWD[s.code];
       if (c && c[0] >= 5) {
         const bp = Math.round((c[1] / c[0]) * 100);
@@ -517,8 +524,10 @@
     const back = `<div class="face back" aria-hidden="${!view.flipped}">
       <div class="tags"><span class="tag plain">자세히</span><span class="tag plain">${esc(s.sector)}</span></div>
       <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
+      ${NEXT ? kpisHTML(s.code) : ''}
       ${statsHTML(s.code)}
       ${insightHTML(p)}
+      ${NEXT ? prosHTML(s) : ''}
       ${newsHTML(s.code, true)}
       ${h ? `<p class="lead num" style="font-size:14px">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
       <p class="small flip-hint">시세 기준 ${esc(p.lastDate || '')} · 탭하면 앞면으로 돌아가요</p>
@@ -526,7 +535,7 @@
     const nudge = !cur.hold && !S.swipes && !view.nudged;
     if (nudge) view.nudged = true;
     return `<div class="card${view.flipped ? ' flipped' : ''}${nudge ? ' nudge' : ''}" id="card" role="group" aria-label="${esc(s.name)} 카드. 탭하면 뒤집혀요">
-      <div class="flip"><div class="face front" aria-hidden="${!!view.flipped}">
+      <div class="flip"><div class="face front${NEXT ? ' focus' : ''}" aria-hidden="${!!view.flipped}">
       <div class="tags">${tag}<span class="tag plain">${esc(styleName(s.style))}</span><span class="tag plain">${esc(s.sector)}</span></div>
       <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
       ${mid}
@@ -682,6 +691,16 @@
     return `<div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
   }
 
+  function askSheet() {
+    return `<div class="sheet-bg"><div class="sheet report" role="dialog" aria-label="내 스타일 맞추기">
+      <div class="done-k">카드 3장 넘겨봤어요</div>
+      <b style="font-size:22px;font-weight:800;letter-spacing:-0.02em">이제 나한테 맞춰볼까요?</b>
+      <p class="lead">소득 구간과 끌리는 스타일을 고르면 매일 받는 가상머니와 나오는 카드가 달라져요. 20초면 돼요.</p>
+      <button type="button" class="btn" data-act="askGo">내 스타일 고르기</button>
+      <button type="button" class="btn ghost" data-act="askLater" style="background:transparent;color:var(--ink2);height:44px">조금 더 넘겨볼게요</button>
+    </div></div>`;
+  }
+
   function reportSheet() {
     const P = portfolio();
     const rows = P.rows.slice().sort((a, b) => b.ret - a.ret);
@@ -727,7 +746,7 @@
           <h1>주식, 넘기면서<br>골라보세요</h1>
           <p class="lead">매일 받는 가상머니로 사고팔아 보고, 내 감이 코스피보다 나은지 확인해요. 진짜 돈은 안 들어요.</p>
         </div>
-        <button type="button" class="btn" data-act="go" data-v="income">시작하기</button>
+        ${NEXT ? '<button type="button" class="btn" data-act="try">가입 없이 바로 넘겨보기</button><p class="small" style="text-align:center">카드 3장을 넘겨본 다음에 내 스타일을 골라요</p>' : '<button type="button" class="btn" data-act="go" data-v="income">시작하기</button>'}
       </main>`;
     } else if (S.screen === 'income') {
       html = `<main class="screen">
@@ -762,7 +781,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -788,7 +807,7 @@
     const hide = (sel) => () => face.querySelectorAll(sel).forEach((e) => (e.style.display = 'none'));
     const plotH = (h) => () => { const c = face.querySelector('.plot'); if (c) c.style.height = h + 'px'; };
     const steps = [
-      hide('.crowd'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
+      hide('.crowd'), hide('.more'), plotH(120), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
       hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
       () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'),
     ];
@@ -893,6 +912,21 @@
     }
     if (a === 'income') { S.income = v; save(); render(); return; }
     if (a === 'style') { S.styles = S.styles.includes(v) ? S.styles.filter((x) => x !== v) : S.styles.concat(v); save(); render(); return; }
+    if (a === 'try') {
+      S.trial = true; S.income = null; S.styles = []; S.screen = 'app'; S.tab = 'cards';
+      S.createdAt = new Date().toISOString(); S.signupDate = today();
+      startDay(); S.trialDaily = daily(); save(); render(); return;
+    }
+    if (a === 'askLater') { view.ask = false; render(); return; }
+    if (a === 'askGo') { view.ask = false; S.screen = 'income'; clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; save(); render(); return; }
+    if (a === 'start' && S.trial) {
+      // Came back from the trial: top the money up to the chosen bracket and deal cards for the chosen styles.
+      const extra = daily() - (S.trialDaily || 0);
+      S.cash += extra; S.received += extra; S.trial = false; S.screen = 'app'; S.tab = 'cards';
+      S.round += 1; buildRound(); save(); render();
+      toast('내 스타일 카드로 바꿨어요' + (extra > 0 ? ' · 가상머니 +' + man(extra) : ''), { quick: true });
+      return;
+    }
     if (a === 'start') {
       S.screen = 'app'; S.tab = 'cards'; S.createdAt = new Date().toISOString(); S.signupDate = today();
       track('signup', { income: S.income, styles: S.styles.join(',') });
@@ -929,7 +963,7 @@
     if (S.screen !== 'app' || S.tab !== 'cards') return;
     if (e.target.closest && e.target.closest('input, textarea')) return;
     if (e.key === 'Escape' && view.detail) { view.detail = null; render(); return; }
-    if (view.detail || view.report) return;
+    if (view.detail || view.report || view.ask) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const el = document.getElementById('card');
       if (el) { e.preventDefault(); fly(el, e.key === 'ArrowRight' ? 'right' : 'left', el.offsetWidth); }
