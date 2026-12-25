@@ -322,7 +322,7 @@
   }
 
   // Daily "me vs KOSPI" return series, replayed from trades over daily closes.
-  function raceSeries() {
+  function raceSeries(P) {
     const T = S.trades.filter((t) => t.at);
     const K = PRICES && PRICES.kospi;
     if (!T.length || !K) return [];
@@ -333,13 +333,22 @@
       while (i >= 0 && ser.dates[i] > d) i--;
       return i >= 0 ? ser.closes[i] : null;
     };
+    // The close a trade was filled against: a buy made before 15:30 (or on a day with no session)
+    // used the previous session's close, so that is where its comparison starts.
+    const basis = (ts) => {
+      const k = kstParts(new Date(ts)), td = d6(ts);
+      const ds = K.dates || [];
+      let i = ds.length - 1;
+      while (i >= 0 && (ds[i] > td || (ds[i] === td && k.min < 15 * 60 + 30))) i--;
+      return i >= 0 ? ds[i] : td;
+    };
     const point = (d, live) => {
       const hold = {};
       let realized = 0, kReal = 0, ever = 0;
       for (const t of T) {
         const td = d6(t.at);
         if (!live && td > d) break;
-        const kk = t.k || closeOn(K, td) || K.last;
+        const kk = t.k || closeOn(K, basis(t.at)) || K.last;
         if (t.t === 'buy') {
           const h = hold[t.code] || (hold[t.code] = { sh: 0, inv: 0, ku: 0 });
           h.sh += t.amt / t.price; h.inv += t.amt; h.ku += t.amt / kk; ever += t.amt;
@@ -358,16 +367,17 @@
       }
       return { d, me: (pnl / ever) * 100, ks: (kp / ever) * 100 };
     };
-    const start = d6(T[0].at), now = today().replace(/-/g, '').slice(2);
+    const start = basis(T[0].at), now = today().replace(/-/g, '').slice(2);
     const pts = [{ d: start, me: 0, ks: 0 }];
     for (const d of K.dates || []) if (d > start && d < now) { const q = point(d, false); if (q) pts.push(q); }
-    const live = point(now, true);
+    // The last point is the same figure the rest of the page shows, never a second calculation.
+    const live = P ? { d: now, me: P.my, ks: P.kospi } : point(now, true);
     if (live) pts.push(live);
     return pts;
   }
 
   function raceHTML(P) {
-    const pts = raceSeries();
+    const pts = raceSeries(P);
     if (!pts.length) return '';
     const W = 300, H = 120, pad = 10;
     const vals = pts.flatMap((q) => [q.me, q.ks]).concat(0);
