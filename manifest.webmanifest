@@ -3,7 +3,11 @@
   "short_name": "Jupick",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#F5F5F1",
+  "background_color": "#F2F3F6",
   "theme_color": "#CC0000",
-  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
 }

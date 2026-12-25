@@ -779,8 +779,17 @@
     const steps = [
       hide('.crowd'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
       hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
+      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'),
     ];
+    const wasOver = over();
     for (const step of steps) { if (!over()) break; step(); }
+    // Whatever room is left after hiding goes to the chart, so a short card has no blank band.
+    const plot = face.querySelector('.plot');
+    const last = [...face.children].reverse().find((e) => e.offsetParent !== null && e.offsetHeight > 0);
+    if (wasOver && plot && last && !over()) {
+      const free = face.getBoundingClientRect().bottom - parseFloat(getComputedStyle(face).paddingBottom) - last.getBoundingClientRect().bottom;
+      if (free > 12) { plot.style.height = Math.min(150, plot.offsetHeight + free - 4) + 'px'; if (over()) plot.style.height = ''; }
+    }
     const back = document.querySelector('.face.back');
     if (back && back.scrollHeight > back.clientHeight + 1) back.classList.add('tight');
   }
@@ -790,11 +799,11 @@
     const el = document.getElementById('card');
     if (!el) return;
     const stR = el.querySelector('.stamp.r'), stL = el.querySelector('.stamp.l');
-    let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
+    let sx = 0, sy = 0, dx = 0, dy = 0, drag = false, t0 = 0;
     el.addEventListener('pointerdown', (e) => {
       if (view.busy || (e.target.closest && e.target.closest('button, a'))) return;
       el.classList.remove('nudge');
-      drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0;
+      drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0; t0 = performance.now();
       el.classList.remove('back');
       try { el.setPointerCapture(e.pointerId); } catch {}
     });
@@ -805,17 +814,22 @@
       if (stR) stR.style.opacity = Math.max(0, Math.min(1, dx / 80));
       if (stL) stL.style.opacity = Math.max(0, Math.min(1, -dx / 80));
     });
-    const end = () => {
+    const end = (e) => {
       if (!drag) return;
       drag = false;
       const w = el.offsetWidth || 340;
-      if (dx > 90) fly(el, 'right', w);
-      else if (dx < -90) fly(el, 'left', w);
+      const cancelled = e && e.type === 'pointercancel';
+      // A quick flick counts even when it is short; a slow drag needs about a quarter of the card.
+      const speed = Math.abs(dx) / Math.max(1, performance.now() - t0);
+      const far = Math.min(90, w * 0.26);
+      const go = !cancelled && Math.abs(dx) > Math.abs(dy) && (Math.abs(dx) > far || (Math.abs(dx) > 36 && speed > 0.45));
+      if (go && dx > 0) fly(el, 'right', w);
+      else if (go && dx < 0) fly(el, 'left', w);
       else {
         el.classList.add('back');
         el.style.transform = '';
         [stR, stL].forEach((s) => s && (s.style.opacity = 0));
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) flipCard();
+        if (!cancelled && Math.abs(dx) < 8 && Math.abs(dy) < 8) flipCard();
       }
     };
     el.addEventListener('pointerup', end);
