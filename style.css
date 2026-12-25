@@ -472,3 +472,24 @@ button, a, [data-act] { touch-action: manipulation; }
   .pret { font-size: 11px; }
   .done .btns { flex-direction: column; }
 }
+
+/* ---- large-text phones and in-app browsers ---- */
+.zprobe { position: absolute; visibility: hidden; font-size: 100px; width: 1em; height: 1px; padding: 0; border: 0; }
+.app { height: calc(100vh / var(--zf, 1)); height: calc(100dvh / var(--zf, 1)); max-width: calc(440px / var(--zf, 1)); }
+.asof { font-size: 12px; color: var(--muted); margin-top: -2px; }
+.opt { gap: 10px; }
+.opt span { min-width: 0; }
+.opt b { white-space: nowrap; flex-shrink: 0; }
+.top .logo { flex-shrink: 0; }
+.top .pill.money { white-space: nowrap; }
+.spend { white-space: nowrap; }
+.price-row .s { white-space: nowrap; }
+.ylab span { width: auto; min-width: 34px; white-space: nowrap; }
+.done .btn { white-space: nowrap; padding: 0 10px; }
+.hrow .n, .rep-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 740px) {
+  .done { padding: 20px; gap: 10px; }
+  .done-k { display: none; }
+  .done .lead { font-size: 13.5px; }
+  .done .btn { height: 48px; }
+}

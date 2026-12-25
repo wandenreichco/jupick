@@ -560,7 +560,7 @@
         <b>${D.buy ? `오늘 ${D.buy}종목 샀어요` : '오늘은 다 패스했어요'}</b>
         <div class="done-stats num"><span>매수 <b>${D.buy}</b></span><span>패스 <b>${D.pass}</b></span><span>남은 돈 <b>${man(S.cash)}</b></span></div>
         ${names.length ? `<div class="done-chips">${names.slice(0, 8).map((x) => `<span>${esc(x.name)}</span>`).join('')}</div>` : ''}
-        <p class="lead">${D.buy ? '내일 아침 9시 장이 열리면 <b>첫 성적표</b>가 나와요. 내 감이 코스피를 이길까요?' : '내일 새 카드 10장과 가상머니가 와요.'}<br>내일 가상머니 ${man(daily())}이 또 들어와요.</p>
+        <p class="lead">${D.buy ? nextOpen() + ' 장이 열리면 <b>첫 성적표</b>가 나와요. 내 감이 코스피를 이길까요?' : '내일 새 카드 10장과 가상머니가 와요.'}<br>내일 가상머니 ${man(daily())}이 또 들어와요.</p>
         <div class="btns"><button type="button" class="btn" data-act="more">카드 ${CFG.cardsPerRound}장 더 보기</button><button type="button" class="btn ghost" data-act="tab" data-v="port">내 포트폴리오 보기</button></div></div>`;
     }
     const actions = cur
@@ -577,7 +577,7 @@
     const gap = P.my - P.kospi;
     const fresh = S.investedEver && !S.realized && Object.values(S.holdings).every((h) => h.since && Date.now() - h.since < 864e5) && Math.abs(P.my) < 0.05;
     const vs = !S.investedEver ? '종목을 사면 같은 날 같은 돈으로 코스피를 샀을 때와 비교해 드려요'
-      : fresh ? '아직 시작 전이에요. 내일 아침 9시 장이 열리면 첫 성적이 나와요'
+      : fresh ? '아직 시작 전이에요. ' + nextOpen() + ' 장이 열리면 첫 성적이 나와요'
       : Math.abs(gap) < 0.05 ? '코스피와 비슷하게 가고 있어요'
       : gap > 0 ? '코스피보다 ' + gap.toFixed(1) + '%p 앞서고 있어요' : '코스피보다 ' + (-gap).toFixed(1) + '%p 뒤처지고 있어요';
     const rows = P.rows.length
@@ -596,6 +596,7 @@
         <div class="label">내 수익률</div>
         <div class="ret num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
         <div class="label num">손익 ${(P.pnl >= 0 ? '+' : '') + won(P.pnl)} · 총 산 금액 ${won(S.investedEver)}</div>
+        ${asOf() ? `<div class="asof num">${asOf()}</div>` : ''}
         <div class="sep"></div>
         ${S.investedEver ? raceHTML(P) : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
         <div class="vsline">${vs}</div>
@@ -933,7 +934,35 @@
   });
 
   // ---------- boot ----------
+  // Some in-app browsers (KakaoTalk on Android) enlarge every font by the phone's text-size setting.
+  // Past about 10% the cards stop fitting, so shrink the page until text is back to +10%.
+  function fitTextZoom() {
+    const d = document.createElement('div');
+    d.className = 'zprobe';
+    document.body.appendChild(d);
+    const sc = d.offsetWidth / 100;
+    d.remove();
+    if (!(sc > 1.13) || sc > 3) return;
+    const z = (1.1 / sc).toFixed(3);
+    document.body.style.zoom = z;
+    document.documentElement.style.setProperty('--zf', z);
+  }
+
+  // "내일" is wrong on a Friday night: name the day the market next opens.
+  function nextOpen() {
+    const k = kstParts();
+    const dow = k.dow;
+    const beforeOpen = k.min < 9 * 60 && dow >= 1 && dow <= 5;
+    if (beforeOpen) return '오늘 아침 9시';
+    return dow === 5 || dow === 6 ? '월요일 아침 9시' : '내일 아침 9시';
+  }
+  function asOf() {
+    const d = PRICES && PRICES.kospi && PRICES.kospi.lastDate;
+    return d ? +d.slice(5, 7) + '/' + +d.slice(8, 10) + (marketOpen() ? ' 장중 시세 기준' : ' 종가 기준') : '';
+  }
+
   async function boot() {
+    fitTextZoom();
     render();
     const bust = '?t=' + Math.floor(Date.now() / 600000);
     try {
