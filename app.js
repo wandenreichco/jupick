@@ -803,29 +803,48 @@
   $toast.addEventListener('click', (e) => { if (e.target.closest('[data-act="undo"]')) undo(); });
 
   // Short screens: drop the least important parts until the card front fits.
+  // Fits the card front to whatever height the phone gives it. Runs again whenever that height or
+  // the font changes (address bar sliding away, rotation, web font arriving), so it starts from a
+  // clean card each time: hide the least important parts until it fits, then give spare room to the chart.
   function fitCard() {
     const face = document.querySelector('.face.front');
     if (!face) return;
+    face.querySelectorAll('[data-fit]').forEach((e) => { e.style.display = ''; e.style.height = ''; e.removeAttribute('data-fit'); });
+    face.classList.remove('compact');
     const over = () => face.scrollHeight > face.clientHeight + 1;
-    const hide = (sel) => () => face.querySelectorAll(sel).forEach((e) => (e.style.display = 'none'));
-    const plotH = (h) => () => { const c = face.querySelector('.plot'); if (c) c.style.height = h + 'px'; };
+    const hide = (sel) => () => face.querySelectorAll(sel).forEach((e) => { e.style.display = 'none'; e.setAttribute('data-fit', ''); });
+    const plot = face.querySelector('.plot');
+    const plotH = (h) => () => { if (plot && plot.offsetHeight > h) { plot.style.height = h + 'px'; plot.setAttribute('data-fit', ''); } };
     const steps = [
-      hide('.crowd'), hide('.more'), plotH(120), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
+      hide('.crowd'), plotH(120), hide('.more'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
       hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
       () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'),
     ];
-    const wasOver = over();
     for (const step of steps) { if (!over()) break; step(); }
-    // Whatever room is left after hiding goes to the chart, so a short card has no blank band.
-    const plot = face.querySelector('.plot');
-    const last = [...face.children].reverse().find((e) => e.offsetParent !== null && e.offsetHeight > 0);
-    if (wasOver && plot && last && !over()) {
-      const free = face.getBoundingClientRect().bottom - parseFloat(getComputedStyle(face).paddingBottom) - last.getBoundingClientRect().bottom;
-      if (free > 12) { plot.style.height = Math.min(150, plot.offsetHeight + free - 4) + 'px'; if (over()) plot.style.height = ''; }
+    if (plot && !over()) {
+      const cs = getComputedStyle(face);
+      const kids = [...face.children].filter((e) => e.offsetParent !== null && e.offsetHeight > 0);
+      const used = kids.reduce((a, e) => a + e.offsetHeight, 0) + (parseFloat(cs.rowGap) || 0) * Math.max(0, kids.length - 1);
+      const free = face.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - used;
+      if (free > 8) {
+        const before = plot.style.height;
+        plot.style.height = Math.min(300, plot.offsetHeight + free - 2) + 'px'; plot.setAttribute('data-fit', '');
+        if (over()) plot.style.height = before;
+      }
     }
     const back = document.querySelector('.face.back');
-    if (back && back.scrollHeight > back.clientHeight + 1) back.classList.add('tight');
+    if (back) back.classList.toggle('tight', back.scrollHeight > back.clientHeight + 1);
   }
+  let fitRaf = 0;
+  const refit = () => { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitCard); };
+  window.addEventListener('resize', refit);
+  window.addEventListener('orientationchange', refit);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', refit);
+  if (document.fonts) {
+    if (document.fonts.ready) document.fonts.ready.then(refit);
+    if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refit);
+  }
+  if (window.ResizeObserver) new ResizeObserver(refit).observe($app);
 
   // ---------- swipe gesture ----------
   function bindCard() {

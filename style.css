@@ -504,3 +504,20 @@ button, a, [data-act] { touch-action: manipulation; }
 .tk.risk b { color: #B45309; }
 .tk span { color: var(--ink); }
 .more { margin-top: auto; text-align: center; font-size: 12px; color: var(--muted); flex-shrink: 0; }
+
+/* ---- phones with the browser bars showing (most visits): spend the height on the chart ---- */
+@media (max-height: 790px) {
+  .top { padding-top: calc(9px + env(safe-area-inset-top, 0px)); padding-bottom: 9px; margin-bottom: 2px; }
+  .deck-wrap { gap: 6px; }
+  .deck-head { min-height: 32px; }
+  .face.front { gap: 8px; padding: 16px 16px 14px; }
+  .face.front .cname { font-size: 21px; }
+  .pchip { height: 30px; }
+  .actions { padding: 8px 0; }
+  .act { height: 50px; }
+  nav.tabs { padding-top: 2px; padding-bottom: calc(4px + var(--safe-b)); }
+  nav.tabs button { height: 48px; }
+  .tk { font-size: 13.5px; line-height: 1.4; }
+  .take { gap: 6px; }
+}
+@media (max-height: 790px) { .face.front .cwhat { display: block; font-size: 13px; } }
