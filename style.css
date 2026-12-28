@@ -599,3 +599,9 @@ button, a, [data-act] { touch-action: manipulation; }
 .skin .sprice .s { display: none; }
 .skin .sprice .p { font-size: 28px; white-space: nowrap; }
 .skin .sbadge { flex-shrink: 0; }
+
+/* logos */
+.mono { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #fff; font-style: normal; font-size: 20px; font-weight: 800; flex-shrink: 0; }
+img.mono.logo { object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgba(20,24,32,.08); }
+.hrow .mono { width: 36px; height: 36px; border-radius: 11px; font-size: 16px; }
+.hrow .hmain { flex: 1; min-width: 0; text-align: left; }

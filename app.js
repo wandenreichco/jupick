@@ -13,13 +13,17 @@
   const NEXT = true;
   // Card design candidates, only in the sandbox: ?next=1&card=a|b|c
   const SKINS = [['a', 'A 깔끔'], ['b', 'B 다크'], ['c', 'C 컬러'], ['', '지금']];
-  let SKIN = '';
+  let SKIN = 'a';
   if (PREVIEW) {
     const m = /[?&]card=([abc])/.exec(location.search);
-    try { SKIN = m ? m[1] : localStorage.getItem('jupick.skin') || 'a'; } catch { SKIN = m ? m[1] : 'a'; }
+    try { const sv = localStorage.getItem('jupick.skin'); SKIN = m ? m[1] : sv === null ? 'a' : sv; } catch { SKIN = m ? m[1] : 'a'; }
   }
   const MONO = ['#3B5BDB', '#0C8599', '#2B8A3E', '#D9480F', '#7048E8', '#C2255C', '#495057'];
   const monoColor = (t) => MONO[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % MONO.length];
+  // Company logo when we have the file, otherwise a coloured initial.
+  const logoHTML = (s) => LOGOS.has(s.code)
+    ? `<img class="mono logo" src="assets/logos/${esc(s.code)}.png" alt="" width="44" height="44" decoding="async">`
+    : `<i class="mono" style="background:${monoColor(s.sector)}" aria-hidden="true">${esc([...s.name][0])}</i>`;
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
 
@@ -95,6 +99,7 @@
   let STOCKS = [];
   let PRICES = null;
   let FUND = {};
+  let LOGOS = new Set();
   let CROWD = {};
   const view = { detail: null, flipped: false, period: '6m', toastTimer: 0, busy: false };
 
@@ -563,7 +568,7 @@
   function skinFront(s, p, cur, mid, ch) {
     const dir = Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down';
     const badge = cur.hold ? '보유 중' : cur.disc ? '새로운 발견' : '내 스타일';
-    const head = `<div class="shead"><i class="mono" style="background:${monoColor(s.sector)}" aria-hidden="true">${esc([...s.name][0])}</i>
+    const head = `<div class="shead">${logoHTML(s)}
         <div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div></div>`;
     const price = `<div class="sprice num"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${badge}</span></div>`;
     const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
@@ -632,7 +637,7 @@
       : Math.abs(gap) < 0.05 ? '코스피와 비슷하게 가고 있어요'
       : gap > 0 ? '코스피보다 ' + gap.toFixed(1) + '%p 앞서고 있어요' : '코스피보다 ' + (-gap).toFixed(1) + '%p 뒤처지고 있어요';
     const rows = P.rows.length
-      ? P.rows.map((r) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}"><div><div class="n">${esc(r.name)}</div><div class="m num">산 금액 ${won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div></div></button>`).join('')
+      ? P.rows.map((r) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">산 금액 ${won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div></div></button>`).join('')
       : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘겨보세요.</div>';
     const days = S.signupDate ? daysBetween(S.signupDate, today()) : 0;
     const survey = days >= 7 && !S.surveyDone
@@ -1070,6 +1075,7 @@
         fetch('data/prices.json' + bust).then((r) => r.json()),
       ]);
       STOCKS = st; PRICES = px;
+      fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); render(); }).catch(() => {});
       fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = (f && f.stocks) || {}; render(); }).catch(() => {});
     } catch (err) {
       $app.innerHTML = '<div class="loading">시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>';
