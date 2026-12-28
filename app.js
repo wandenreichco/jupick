@@ -11,6 +11,15 @@
   const QKEY = PREVIEW ? 'jupick.next.queue.v1' : 'jupick.queue.v1';
   // Try-before-sign-up and the calmer card front went live on 2026-12-25.
   const NEXT = true;
+  // Card design candidates, only in the sandbox: ?next=1&card=a|b|c
+  const SKINS = [['a', 'A 깔끔'], ['b', 'B 다크'], ['c', 'C 컬러'], ['', '지금']];
+  let SKIN = '';
+  if (PREVIEW) {
+    const m = /[?&]card=([abc])/.exec(location.search);
+    try { SKIN = m ? m[1] : localStorage.getItem('jupick.skin') || 'a'; } catch { SKIN = m ? m[1] : 'a'; }
+  }
+  const MONO = ['#3B5BDB', '#0C8599', '#2B8A3E', '#D9480F', '#7048E8', '#C2255C', '#495057'];
+  const monoColor = (t) => MONO[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % MONO.length];
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
 
@@ -538,16 +547,36 @@
     const nudge = !cur.hold && !S.swipes && !view.nudged;
     if (nudge) view.nudged = true;
     return `<div class="card${view.flipped ? ' flipped' : ''}${nudge ? ' nudge' : ''}" id="card" role="group" aria-label="${esc(s.name)} 카드. 탭하면 뒤집혀요">
-      <div class="flip"><div class="face front${NEXT ? ' focus' : ''}" aria-hidden="${!!view.flipped}">
+      <div class="flip">${SKIN ? skinFront(s, p, cur, mid, ch) : `<div class="face front${NEXT ? ' focus' : ''}" aria-hidden="${!!view.flipped}">
       <div class="tags">${tag}<span class="tag plain">${esc(styleName(s.style))}</span><span class="tag plain">${esc(s.sector)}</span></div>
       <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
       ${mid}
       ${chart(p)}
       <div class="price-row num"><span class="p">${priceTxt(p.last)}</span><span class="c" style="color:${color}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘 · 지연 시세' : '마지막 종가'}</span></div>
       ${bottom}
-    </div>${back}</div>
+    </div>`}${back}</div>
       ${stamps}
     </div>`;
+  }
+
+  // Sandbox card fronts. Same content in every candidate, so the choice is about look alone.
+  function skinFront(s, p, cur, mid, ch) {
+    const dir = Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down';
+    const badge = cur.hold ? '보유 중' : cur.disc ? '새로운 발견' : '내 스타일';
+    const head = `<div class="shead"><i class="mono" style="background:${monoColor(s.sector)}" aria-hidden="true">${esc([...s.name][0])}</i>
+        <div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div></div>`;
+    const price = `<div class="sprice num"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${badge}</span></div>`;
+    const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
+    const take = cur.hold ? kpisHTML(s.code)
+      : SKIN === 'c'
+        ? `<div class="duo"><div class="du good"><b>좋은 점</b><span>${good}</span></div><div class="du risk"><b>조심할 점</b><span>${risk}</span></div></div>`
+        : `<div class="take"><div class="tk good"><b>좋은 점</b><span>${good}</span></div><div class="tk risk"><b>조심할 점</b><span>${risk}</span></div></div>`;
+    const more = cur.hold ? '' : '<div class="more">탭하면 숫자·뉴스·1년 흐름</div>';
+    const top = SKIN === 'c' ? `<div class="cpanel">${head}${price}${chart(p)}</div>${mid}` : `${head}${price}${mid}${chart(p)}`;
+    return `<div class="face front focus skin skin-${SKIN} ${dir}" aria-hidden="${!!view.flipped}">${top}${take}${more}</div>`;
+  }
+  function skinBar() {
+    return `<div class="skinbar" role="group" aria-label="카드 디자인 시안"><span>카드 시안</span>${SKINS.map(([id, name]) => `<button type="button" data-act="skin" data-v="${id}" aria-pressed="${SKIN === id}">${name}</button>`).join('')}</div>`;
   }
 
   function topBar() {
@@ -591,7 +620,7 @@
           <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</button>
         </div>`
       : '<div style="height:12px"></div>';
-    return `<div class="deck-wrap">${head}<div class="stage">${stage}</div>${actions}</div>`;
+    return `<div class="deck-wrap${SKIN ? ' sk-' + SKIN : ''}">${PREVIEW ? skinBar() : ''}${head}<div class="stage">${stage}</div>${actions}</div>`;
   }
 
   function portTab() {
@@ -940,6 +969,7 @@
       track('start'); track('try');
       startDay(); S.trialDaily = daily(); save(); render(); return;
     }
+    if (a === 'skin') { SKIN = v || ''; try { localStorage.setItem('jupick.skin', SKIN); } catch {} view.flipped = false; render(); return; }
     if (a === 'askLater') { view.ask = false; render(); return; }
     if (a === 'askGo') { view.ask = false; S.screen = 'income'; clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; save(); render(); return; }
     if (a === 'start' && S.trial) {
@@ -963,7 +993,7 @@
       if (el) fly(el, a, el.offsetWidth); else act(a);
       return;
     }
-    if (a === 'closeReport') { view.report = false; track('report_closed'); render(); return; }
+    if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
     if (a === 'detailCode') { openDetail(v); return; }
     if (a === 'period') { view.period = v; track('period', { v }); render(); return; }
     if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
@@ -1044,6 +1074,11 @@
     } catch (err) {
       $app.innerHTML = '<div class="loading">시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>';
       return;
+    }
+    if (PREVIEW && S.screen === 'welcome') {
+      // The sandbox opens straight on a card so a design can be judged in one tap.
+      S.trial = true; S.screen = 'app'; S.tab = 'cards'; S.createdAt = new Date().toISOString(); S.signupDate = today();
+      S.trialDaily = daily();
     }
     if (S.screen === 'app') startDay();
     render();
