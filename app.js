@@ -643,7 +643,7 @@
   // Sandbox card fronts. Same content in every candidate, so the choice is about look alone.
   function skinFront(s, p, cur, mid, ch) {
     const dir = Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down';
-    const badge = cur.hold ? '보유 중' : cur.disc ? '새로운 발견' : '내 스타일';
+    const badge = cur.hold ? '보유 중' : cur.disc ? '새로운 발견' : S.trial ? styleName(s.style) : '내 스타일 · ' + styleName(s.style);
     const head = `<div class="shead">${logoHTML(s)}
         <div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
         <button type="button" class="flipbtn" data-act="flip" aria-label="숫자와 뉴스 자세히 보기">자세히<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button></div>`;
@@ -732,7 +732,8 @@
     if (P.rows.length >= 2 && P.value > 0) {
       const R = 42, C = 2 * Math.PI * R;
       const top5 = P.rows.slice(0, 5), rest = P.rows.slice(5);
-      const parts = top5.map((r) => ({ name: r.name, v: r.value, c: (stock(r.code) || {}).color || monoColor(r.name) }));
+      const PIE = ['#CC0000', '#1F5FD1', '#F5A300', '#0B8A5A', '#7048E8'];
+      const parts = top5.map((r, i) => ({ name: r.name, v: r.value, c: PIE[i] }));
       if (rest.length) parts.push({ name: `그 외 ${rest.length}종목`, v: rest.reduce((a, r) => a + r.value, 0), c: '#C5CAD3' });
       let off = 0;
       const arcs = parts.map((q) => { const len = (q.v / P.value) * C; const a = `<circle cx="50" cy="50" r="${R}" fill="none" stroke="${esc(q.c)}" stroke-width="13" stroke-dasharray="${Math.max(0, len - 1.2).toFixed(2)} ${(C - Math.max(0, len - 1.2)).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`; off += len; return a; }).join('');
@@ -850,9 +851,9 @@
       <div class="rp-big num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
       <div class="rp-verdict ${gap > 0.05 ? 'win' : gap < -0.05 ? 'lose' : ''}">${verdict}</div>
       <div class="rp-vs num"><div><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div><div><span>코스피</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div><div><span>보유</span><b>${P.rows.length}종목</b></div></div>
-      ${rows.length > 1 ? `<div class="rp-list">${line('제일 잘한 선택', best)}${line('제일 아쉬운 선택', worst)}</div>` : rows.length ? `<div class="rp-list">${line('내 종목', best)}</div>` : ''}
-      <p class="lead" style="font-size:14px">오늘 가상머니 <b>${man(daily())}</b>이 들어왔어요. 보유종목부터 팔지 들고 갈지 정해요.</p>
-      <button type="button" class="btn" data-act="closeReport">보유종목 확인하기</button>
+      ${rows.length > 1 && best.ret - worst.ret >= 0.05 ? `<div class="rp-list">${line('제일 잘한 선택', best)}${line('제일 아쉬운 선택', worst)}</div>` : rows.length === 1 ? `<div class="rp-list">${line('내 종목', best)}</div>` : ''}
+      <p class="lead" style="font-size:14px">오늘 가상머니 <b>${man(daily())}</b>이 들어왔어요. 포트폴리오를 보고, 카드 탭에서 팔지 들고 갈지 정해요.</p>
+      <button type="button" class="btn" data-act="closeReport">내 포트폴리오 보기</button>
     </div></div>`;
   }
 

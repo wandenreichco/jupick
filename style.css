@@ -753,3 +753,7 @@ img.mono.logo { object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgba(
   .skin-d .tk span { font-size: 13px; line-height: 1.35; }
   .skin-d .take { gap: 6px; }
 }
+
+/* day one: the flat race chart keeps only the 0% label */
+.race-plot.short .race-y { display: none; }
+.sbadge { max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
