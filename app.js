@@ -1165,7 +1165,23 @@
     return d ? +d.slice(5, 7) + '/' + +d.slice(8, 10) + (marketOpen() ? ' 장중 시세 기준' : ' 종가 기준') : '';
   }
 
+  // If a newer build is live, load it: checked on open and whenever the app comes back to the front.
+  const BUILD = (/[?&]v=([^&]+)/.exec((document.currentScript && document.currentScript.src) || '') || [])[1] || 'dev';
+  async function checkBuild() {
+    if (BUILD === 'dev') return;
+    try {
+      const j = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
+      if (!j || !j.v || j.v === BUILD) return;
+      if (sessionStorage.getItem('jupick.reloaded') === j.v) return;
+      sessionStorage.setItem('jupick.reloaded', j.v);
+      const u = new URL(location.href); u.searchParams.set('b', j.v);
+      location.replace(u.toString());
+    } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
+
   async function boot() {
+    checkBuild();
     fitTextZoom();
     render();
     const bust = '?t=' + Math.floor(Date.now() / 600000);

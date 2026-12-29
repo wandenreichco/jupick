@@ -53,6 +53,11 @@ jobs:
             git commit -m "Update market data"
             git push
           fi
+      - name: Stamp the build so phones never keep an old copy
+        run: |
+          V=$(git rev-parse --short HEAD)
+          sed -i "s/?v=dev/?v=$V/g" index.html
+          echo "{\"v\":\"$V\"}" > version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
