@@ -60,9 +60,14 @@ App.addListener('backButton', () => {
 });
 
 // White clock and battery icons over the red header, dark ones over the light first screens.
+// Older Android web views draw below the status bar, on a light strip, so the icons stay dark there.
+const probe = document.createElement('div');
+probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)';
+document.body.appendChild(probe);
+const underBar = () => parseFloat(getComputedStyle(probe).paddingTop) > 0;
 let bars = '';
 const paintBars = () => {
-  const style = document.querySelector('#app .top') ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+  const style = underBar() && document.querySelector('#app .top') ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
   if (style !== bars) { bars = style; SystemBars.setStyle({ style }).catch(() => {}); }
 };
 if (Capacitor.isNativePlatform()) {

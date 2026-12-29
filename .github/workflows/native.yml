@@ -54,7 +54,8 @@ jobs:
         with: { name: android-shots, path: shots, if-no-files-found: ignore }
 
   ios:
-    runs-on: macos-26
+    # The arm64 macOS runners were out of capacity on 2026-12-29; the Intel ones have the same Xcode 26.
+    runs-on: macos-26-intel
     timeout-minutes: 40
     defaults: { run: { working-directory: native } }
     steps:
