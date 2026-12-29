@@ -1,4 +1,5 @@
 // Runs only inside the iOS/Android app, before app.js.
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
@@ -26,8 +27,11 @@ window.fetch = async (input, init) => {
 };
 
 const define = (name, value) => { try { Object.defineProperty(navigator, name, { value, configurable: true }); } catch {} };
-define('share', (d) => Share.share({ title: d.title, text: d.text, url: SITE }));
-define('vibrate', () => { Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}); return true; });
+// Only on a phone: in a browser these plugins call navigator.share/vibrate themselves and would loop.
+if (Capacitor.isNativePlatform()) {
+  define('share', (d) => Share.share({ title: d.title, text: d.text, url: SITE }));
+  define('vibrate', () => { Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}); return true; });
+}
 
 // The system may clear web storage when the phone runs low on space, so keep a copy in app storage.
 let last = '';
@@ -54,6 +58,17 @@ App.addListener('backButton', () => {
   const close = document.querySelector('[data-act="closeDetail"], [data-act="closeReport"]');
   if (close) close.click(); else App.minimizeApp();
 });
+
+// White clock and battery icons over the red header, dark ones over the light first screens.
+let bars = '';
+const paintBars = () => {
+  const style = document.querySelector('#app .top') ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+  if (style !== bars) { bars = style; SystemBars.setStyle({ style }).catch(() => {}); }
+};
+if (Capacitor.isNativePlatform()) {
+  new MutationObserver(paintBars).observe(document.getElementById('app'), { childList: true });
+  paintBars();
+}
 
 const load = (src) => new Promise((ok, no) => {
   const s = document.createElement('script');
