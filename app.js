@@ -761,6 +761,7 @@
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
+      <a class="linkbtn" href="privacy.html" style="display:block;line-height:44px;text-align:center">개인정보처리방침</a>
     </div>`;
   }
 
@@ -1080,14 +1081,14 @@
       const extra = daily() - (S.trialDaily || 0);
       S.cash += extra; S.received += extra; S.trial = false; S.screen = 'app'; S.tab = 'cards';
       S.round += 1; buildRound(); save();
-      track('signup', { income: S.income, styles: S.styles.join(','), after: S.swipes });
+      track('signup', { styles: S.styles.join(','), after: S.swipes });
       render();
       toast('내 스타일 카드로 바꿨어요' + (extra > 0 ? ' · 가상머니 +' + man(extra) : ''), { quick: true });
       return;
     }
     if (a === 'start') {
       S.screen = 'app'; S.tab = 'cards'; S.createdAt = new Date().toISOString(); S.signupDate = today();
-      track('signup', { income: S.income, styles: S.styles.join(',') });
+      track('signup', { styles: S.styles.join(',') });
       startDay(); render(); return;
     }
     if (a === 'tab') { S.tab = v; save(); clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; render(); return; }

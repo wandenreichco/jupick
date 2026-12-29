@@ -1,0 +1,11 @@
+{
+  "appId": "com.wandenreich.jupick",
+  "appName": "Jupick",
+  "webDir": "www",
+  "backgroundColor": "#F2F3F6",
+  "ios": { "contentInset": "never" },
+  "plugins": {
+    "SystemBars": { "style": "LIGHT" },
+    "SplashScreen": { "launchAutoHide": true, "launchShowDuration": 600, "backgroundColor": "#CC0000", "showSpinner": false }
+  }
+}

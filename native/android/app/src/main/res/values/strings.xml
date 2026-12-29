@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Jupick</string>
+    <string name="title_activity_main">Jupick</string>
+    <string name="package_name">com.wandenreich.jupick</string>
+    <string name="custom_url_scheme">com.wandenreich.jupick</string>
+</resources>

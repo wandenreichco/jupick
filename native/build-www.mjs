@@ -1,0 +1,27 @@
+// Copies the web app into native/www for the store builds. The web files stay the single source.
+// JUPICK_LOGOS=0 leaves the company logo images out (the app then shows a coloured initial).
+import { cp, rm, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { build } from 'esbuild';
+
+const ROOT = new URL('../', import.meta.url);
+const OUT = new URL('./www/', import.meta.url);
+const logos = process.env.JUPICK_LOGOS !== '0';
+
+await rm(OUT, { recursive: true, force: true });
+await mkdir(OUT, { recursive: true });
+for (const f of ['app.js', 'style.css', 'config.js', 'privacy.html']) await cp(new URL(f, ROOT), new URL(f, OUT));
+for (const d of ['assets', 'data']) await cp(new URL(d, ROOT), new URL(d, OUT), { recursive: true });
+if (!logos) {
+  await rm(new URL('assets/logos', OUT), { recursive: true, force: true });
+  await writeFile(new URL('data/logos.json', OUT), '{"codes":[]}');
+}
+
+await build({ entryPoints: [new URL('./native.js', import.meta.url).pathname], outfile: new URL('native.js', OUT).pathname, bundle: true, minify: true, format: 'iife', target: ['safari15', 'chrome90'] });
+
+// native.js restores the saved game first and then starts config.js and app.js itself.
+let html = await readFile(new URL('index.html', ROOT), 'utf8');
+const scripts = /<script src="config\.js[^>]*><\/script>\s*<script src="app\.js[^>]*><\/script>/;
+if (!scripts.test(html)) throw new Error('index.html no longer loads config.js and app.js the way this script expects');
+html = html.replace(scripts, '<script src="native.js"></script>').replace(/<link rel="manifest"[^>]*>\s*/, '');
+await writeFile(new URL('index.html', OUT), html);
+console.log('native/www ready' + (logos ? '' : ' (without logos)'));

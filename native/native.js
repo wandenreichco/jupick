@@ -1,0 +1,63 @@
+// Runs only inside the iOS/Android app, before app.js.
+import { App } from '@capacitor/app';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { Preferences } from '@capacitor/preferences';
+import { Share } from '@capacitor/share';
+
+const SITE = 'https://wandenreichco.github.io/jupick/';
+const KEYS = ['jupick.v1', 'jupick.queue.v1'];
+
+// Market data comes from the live site; the copy inside the app is the offline fallback.
+// logos.json is always the bundled one, because the images it lists are bundled too.
+const LIVE = { 'data/stocks.json': Array.isArray, 'data/prices.json': (j) => !!(j && j.stocks), 'data/fundamentals.json': (j) => !!(j && j.stocks) };
+const webFetch = window.fetch.bind(window);
+window.fetch = async (input, init) => {
+  const path = typeof input === 'string' ? input.split('?')[0] : '';
+  if (LIVE[path]) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 6000);
+    try {
+      const r = await webFetch(SITE + input, { ...init, signal: stop.signal });
+      if (r.ok && LIVE[path](await r.clone().json())) return r;
+    } catch {} finally { clearTimeout(timer); }
+    return webFetch(path, init);
+  }
+  return webFetch(input, init);
+};
+
+const define = (name, value) => { try { Object.defineProperty(navigator, name, { value, configurable: true }); } catch {} };
+define('share', (d) => Share.share({ title: d.title, text: d.text, url: SITE }));
+define('vibrate', () => { Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}); return true; });
+
+// The system may clear web storage when the phone runs low on space, so keep a copy in app storage.
+let last = '';
+async function backup() {
+  try {
+    const value = JSON.stringify(KEYS.map((k) => localStorage.getItem(k)));
+    if (value === last) return;
+    await Preferences.set({ key: 'backup', value });
+    last = value;
+  } catch {}
+}
+async function restore() {
+  try {
+    if (localStorage.getItem(KEYS[0])) return;
+    const { value } = await Preferences.get({ key: 'backup' });
+    if (value) JSON.parse(value).forEach((v, i) => { if (v) localStorage.setItem(KEYS[i], v); });
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) backup(); });
+setInterval(backup, 15000);
+
+// Android back button: close what is open, otherwise leave the app.
+App.addListener('backButton', () => {
+  const close = document.querySelector('[data-act="closeDetail"], [data-act="closeReport"]');
+  if (close) close.click(); else App.minimizeApp();
+});
+
+const load = (src) => new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = src; s.onload = ok; s.onerror = no;
+  document.body.appendChild(s);
+});
+Promise.race([restore(), new Promise((ok) => setTimeout(ok, 2000))]).then(() => load('config.js?v=dev')).then(() => load('app.js?v=dev'));
