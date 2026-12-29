@@ -62,9 +62,9 @@ App.addListener('backButton', () => {
 // White clock and battery icons over the red header, dark ones over the light first screens.
 // Older Android web views draw below the status bar, on a light strip, so the icons stay dark there.
 const probe = document.createElement('div');
-probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)';
+probe.style.cssText = 'position:fixed;visibility:hidden;top:0;width:1px;height:env(safe-area-inset-top,0px)';
 document.body.appendChild(probe);
-const underBar = () => parseFloat(getComputedStyle(probe).paddingTop) > 0;
+const underBar = () => probe.offsetHeight > 0;
 let bars = '';
 const paintBars = () => {
   const style = underBar() && document.querySelector('#app .top') ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
@@ -74,6 +74,9 @@ if (Capacitor.isNativePlatform()) {
   new MutationObserver(paintBars).observe(document.getElementById('app'), { childList: true });
   paintBars();
 }
+
+// The safe area can arrive after the first card is drawn; let the app fit the card again when it does.
+new ResizeObserver(() => { window.dispatchEvent(new Event('resize')); if (Capacitor.isNativePlatform()) paintBars(); }).observe(probe);
 
 const load = (src) => new Promise((ok, no) => {
   const s = document.createElement('script');

@@ -3,6 +3,7 @@
 set -euo pipefail
 mkdir -p shots
 APP=com.wandenreich.jupick
+adb shell settings put global hide_error_dialogs 1   # the emulator's own launcher sometimes hangs
 adb install -r native/android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n $APP/.MainActivity
 sleep 12
