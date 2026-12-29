@@ -13,7 +13,7 @@
   const NEXT = true;
   // Card design candidates, only in the sandbox: ?next=1&card=a|b|c
   const SKINS = [['d', '종목색 입힌 카드'], ['a', '지금 카드']];
-  let SKIN = 'a';
+  let SKIN = 'd';
   if (PREVIEW) {
     const m = /[?&]card=([abcd])/.exec(location.search);
     try { const sv = localStorage.getItem('jupick.skin2'); SKIN = m ? m[1] : sv === null ? 'd' : sv; } catch { SKIN = m ? m[1] : 'd'; }
