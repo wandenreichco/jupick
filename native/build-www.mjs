@@ -1,4 +1,5 @@
 // Copies the web app into native/www for the store builds. The web files stay the single source.
+// JUPICK_METRICS=0 turns usage events off, so test runs stay out of the real numbers.
 // JUPICK_LOGOS=0 leaves the company logo images out (the app then shows a coloured initial).
 import { cp, rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
@@ -14,6 +15,10 @@ for (const d of ['assets', 'data']) await cp(new URL(d, ROOT), new URL(d, OUT), 
 if (!logos) {
   await rm(new URL('assets/logos', OUT), { recursive: true, force: true });
   await writeFile(new URL('data/logos.json', OUT), '{"codes":[]}');
+}
+if (process.env.JUPICK_METRICS === '0') {
+  const cfg = new URL('config.js', OUT);
+  await writeFile(cfg, (await readFile(cfg, 'utf8')).replace(/metricsUrl: '[^']*'/, "metricsUrl: ''"));
 }
 
 await build({ entryPoints: [new URL('./native.js', import.meta.url).pathname], outfile: new URL('native.js', OUT).pathname, bundle: true, minify: true, format: 'iife', target: ['safari15', 'chrome90'] });

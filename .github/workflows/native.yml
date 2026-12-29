@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/**']
-    paths: ['native/**', '.github/workflows/native.yml']
+    paths: ['native/**', '!native/store/**', '.github/workflows/native.yml']
 
 permissions:
   contents: read
@@ -12,6 +12,9 @@ permissions:
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  JUPICK_METRICS: '0'
 
 jobs:
   android:
@@ -69,3 +72,23 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: ios-shots, path: native/shots, if-no-files-found: ignore }
+
+  # Puts the screenshots on the pull request branch, where a reviewer can see them without downloading artifacts.
+  shots:
+    needs: [android, ios]
+    if: always() && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*-shots', path: native/store/shots, merge-multiple: true }
+      - run: |
+          git config user.name "jupick-bot"
+          git config user.email "jupick-bot@users.noreply.github.com"
+          git add native/store/shots
+          git diff --cached --quiet && exit 0
+          git commit -m "Store app screenshots"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
