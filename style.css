@@ -656,3 +656,8 @@ img.mono.logo { object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgba(
 .bbody .news.all .nrow { background: #F6F7F9; border-radius: 12px; padding: 11px 12px; gap: 4px; }
 .bbody .news.all a.nrow { padding: 11px 12px; }
 .bbody .news.all .nrow .nt { font-size: 14px; -webkit-line-clamp: 3; word-break: keep-all; }
+
+/* the end-of-line dot sits exactly on the last point of the full-width chart */
+.skin .plot svg { right: auto; width: calc(100% - 5px); }
+.skin .plot .dot { right: 0; width: 8px; height: 8px; margin-right: 1px; box-shadow: 0 0 0 2px #fff; }
+.skin-b .plot .dot { box-shadow: 0 0 0 2px #151922; }
