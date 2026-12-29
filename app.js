@@ -538,16 +538,18 @@
       : '<div class="stamp r">매수</div><div class="stamp l">패스</div>';
     if (view.flipCode !== s.code) view.flipped = false;
     const h = S.holdings[s.code];
+    const bt = view.backTab === 'news' ? 'news' : 'nums';
+    const nNews = ((FUND[s.code] || {}).news || []).length;
     const back = `<div class="face back" aria-hidden="${!view.flipped}">
-      <div class="tags"><span class="tag plain">자세히</span><span class="tag plain">${esc(s.sector)}</span></div>
-      <div><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
-      ${NEXT ? kpisHTML(s.code) : ''}
-      ${statsHTML(s.code)}
-      ${insightHTML(p)}
-      ${NEXT ? prosHTML(s) : ''}
-      ${newsHTML(s.code, true)}
-      ${h ? `<p class="lead num" style="font-size:14px">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
-      <p class="small flip-hint">시세 기준 ${esc(p.lastDate || '')} · 탭하면 앞면으로 돌아가요</p>
+      <div class="bhead">${logoHTML(s)}<div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.sector)} · ${esc(styleName(s.style))}</div></div>
+        <button type="button" class="flipbtn" data-act="flip" aria-label="카드 앞면으로 돌아가기"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>앞면</button></div>
+      <div class="btabs" role="group" aria-label="자세히 보기"><button type="button" data-act="backTab" data-v="nums" aria-pressed="${bt === 'nums'}">숫자</button><button type="button" data-act="backTab" data-v="news" aria-pressed="${bt === 'news'}">뉴스${nNews ? ` <i>${nNews}</i>` : ''}</button></div>
+      <div class="bbody">${bt === 'news'
+        ? (newsHTML(s.code, true) || '<p class="bempty">요즘 이 종목 이름이 들어간 새 뉴스가 없어요.</p>')
+        : `${h ? `<div class="bmine num"><span>내가 산 금액 ${won(h.invested)}</span><b>지금 ${won(h.shares * p.last)}</b></div>` : ''}
+           ${kpisHTML(s.code)}${statsHTML(s.code)}${insightHTML(p)}${prosHTML(s)}`}
+        <p class="small bdate num">시세 기준 ${esc(p.lastDate || '')}</p>
+      </div>
     </div>`;
     const nudge = !cur.hold && !S.swipes && !view.nudged;
     if (nudge) view.nudged = true;
@@ -569,14 +571,15 @@
     const dir = Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down';
     const badge = cur.hold ? '보유 중' : cur.disc ? '새로운 발견' : '내 스타일';
     const head = `<div class="shead">${logoHTML(s)}
-        <div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div></div>`;
+        <div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
+        <button type="button" class="flipbtn" data-act="flip" aria-label="숫자와 뉴스 자세히 보기">자세히<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button></div>`;
     const price = `<div class="sprice num"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${badge}</span></div>`;
     const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
     const take = cur.hold ? kpisHTML(s.code)
       : SKIN === 'c'
         ? `<div class="duo"><div class="du good"><b>좋은 점</b><span>${good}</span></div><div class="du risk"><b>조심할 점</b><span>${risk}</span></div></div>`
         : `<div class="take"><div class="tk good"><b>좋은 점</b><span>${good}</span></div><div class="tk risk"><b>조심할 점</b><span>${risk}</span></div></div>`;
-    const more = cur.hold ? '' : '<div class="more">탭하면 숫자·뉴스·1년 흐름</div>';
+    const more = cur.hold ? '' : '<div class="more">카드를 탭하면 숫자·뉴스가 나와요</div>';
     const top = SKIN === 'c' ? `<div class="cpanel">${head}${price}${chart(p)}</div>${mid}` : `${head}${price}${mid}${chart(p)}`;
     return `<div class="face front focus skin skin-${SKIN} ${dir}" aria-hidden="${!!view.flipped}">${top}${take}${more}</div>`;
   }
@@ -640,12 +643,7 @@
       ? P.rows.map((r) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">산 금액 ${won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div></div></button>`).join('')
       : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘겨보세요.</div>';
     const days = S.signupDate ? daysBetween(S.signupDate, today()) : 0;
-    const survey = days >= 7 && !S.surveyDone
-      ? `<div class="survey"><b>Jupick이 내일 없어진다면 어떨 것 같아요?</b><div class="opts">
-          <button type="button" class="opt" data-act="survey" data-v="very">많이 아쉬울 것 같아요</button>
-          <button type="button" class="opt" data-act="survey" data-v="some">조금 아쉬울 것 같아요</button>
-          <button type="button" class="opt" data-act="survey" data-v="no">별로 안 아쉬워요</button></div></div>`
-      : '';
+    const survey = '';
     return `<div class="scroll">
       ${survey}
       <section class="panel" aria-label="내 수익률">
@@ -1000,6 +998,8 @@
     }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
     if (a === 'detailCode') { openDetail(v); return; }
+    if (a === 'flip') { flipCard(); return; }
+    if (a === 'backTab') { view.backTab = v; track('back_tab', { v }); render(); return; }
     if (a === 'period') { view.period = v; track('period', { v }); render(); return; }
     if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
     if (a === 'more') { S.round++; buildRound(); save(); track('more_cards', { round: S.round }); render(); return; }
