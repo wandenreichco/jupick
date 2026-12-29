@@ -21,6 +21,6 @@ game = json.dumps({"v": 1, "screen": "app", "tab": "cards", "income": "none", "s
 plistlib.dump({"CapacitorStorage.backup": json.dumps([game, None])}, open(sys.argv[1], "wb"))
 P
 xcrun simctl launch "$ID" $APP
-sleep 12
+sleep 40   # the Intel runner's simulator can sit on the splash screen for a while
 xcrun simctl io "$ID" screenshot shots/ios-2-card.png
 xcrun simctl spawn "$ID" launchctl list | grep $APP
