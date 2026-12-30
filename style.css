@@ -910,3 +910,67 @@ img.mono.logo { object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgba(
 .race-row .dv::before { content: ""; position: absolute; left: 50%; top: -6px; bottom: -6px; width: 1px; background: var(--line); }
 .race-row .dv i { position: absolute; top: 0; bottom: 0; }
 .race-more { height: 44px; border: 0; background: none; font-size: 14px; font-weight: 600; color: var(--ink2); }
+
+/* profile tab */
+.pf { display: flex; flex-direction: column; gap: 12px; }
+.pf-id { display: flex; align-items: center; gap: 12px; }
+.pf-id b { display: block; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+.pf-id span { font-size: 13px; color: var(--muted); }
+.pf-stats { margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid rgba(17,24,39,.08); padding-top: 12px; }
+.pf-stats div { min-width: 0; }
+.pf-stats dt { font-size: 12px; color: var(--muted); }
+.pf-stats dd { margin: 2px 0 0; font-size: 16px; font-weight: 800; }
+.pf-p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink2); }
+.pf-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pf-style { text-align: left; border: 0; border-radius: 12px; background: #F4F5F7; padding: 11px 12px; min-height: 60px; display: flex; flex-direction: column; gap: 2px; color: var(--ink); }
+.pf-style b { font-size: 14px; font-weight: 700; }
+.pf-style span { font-size: 12px; line-height: 1.35; color: var(--muted); }
+.pf-style[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.pf-style[aria-pressed="true"] span { color: rgba(255,255,255,.72); }
+.pf-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.pf-big { display: block; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.pf-inc { display: flex; flex-direction: column; border-top: 1px solid rgba(17,24,39,.08); }
+.pf-inc button { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 46px; border: 0; background: transparent; border-bottom: 1px solid rgba(17,24,39,.06); font-size: 14px; color: var(--ink2); text-align: left; padding: 0 2px; }
+.pf-inc button b { font-weight: 700; color: var(--ink); }
+.pf-inc button[aria-checked="true"] { color: var(--red); font-weight: 700; } .pf-inc button[aria-checked="true"] b { color: var(--red); }
+nav.tabs button { font-size: 11px; letter-spacing: -0.01em; white-space: nowrap; }
+
+/* card front, calmer: wider margins, smaller type, text set on the card instead of in grey boxes */
+.skin-d { gap: 14px; padding-bottom: 18px !important; }
+.skin-d > *:not(.cband) { margin-left: 20px; margin-right: 20px; }
+.skin-d .sprice { margin-top: 4px; }
+.skin .sprice .p { font-size: 26px; font-weight: 800; }
+.skin .sprice.long .p { font-size: 21px; }
+.skin .sprice .chg { font-size: 13px; }
+.skin .sbadge { font-size: 11px; padding: 3px 8px; }
+.skin .about { margin: 0 20px; padding: 0; background: transparent; border-radius: 0; }
+.skin .about b { font-size: 11px; font-weight: 600; color: #8A909B; margin-bottom: 3px; }
+.skin .about p { font-size: 13px; line-height: 1.55; font-weight: 400; color: #2A2F38; }
+.skin .pchips { padding: 2px; }
+.skin .pchip { height: 28px; font-size: 12px; }
+.skin-d .take { display: flex; flex-direction: column; gap: 0; border-top: 1px solid rgba(17,24,39,.08); }
+.skin-d .tk { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 11px 0; border-radius: 0; background: transparent; border-bottom: 1px solid rgba(17,24,39,.08); }
+.skin-d .tk:last-child { border-bottom: 0; padding-bottom: 0; }
+.skin-d .tk::before { display: none; content: none; }
+.skin-d .tk b { grid-column: 1; font-size: 12px; font-weight: 700; }
+.skin-d .tk span { grid-column: 2; font-size: 13px; line-height: 1.5; font-weight: 400; color: #2A2F38; }
+.skin-d .myrow { font-size: 12px; }
+.skin .more { font-size: 11px; }
+@media (max-height: 700px), (max-width: 345px) {
+  .skin-d { gap: 10px; padding-bottom: 12px !important; }
+  .skin-d > *:not(.cband), .skin .about { margin-left: 16px; margin-right: 16px; }
+  .skin-d .tk { padding: 8px 0; grid-template-columns: 52px minmax(0, 1fr); }
+  .skin .sprice .p { font-size: 23px; }
+}
+
+/* first read on the card: what the company does, then what is going on with it */
+.skin .lead2 { order: 1; margin: 2px 20px 0; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; word-break: keep-all; text-wrap: pretty; }
+.skin .now { order: 2; margin: -4px 20px 0; display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: #4A505B; min-width: 0; }
+.skin .now b { flex-shrink: 0; font-weight: 700; color: var(--red); }
+.skin .now span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skin .now em { flex-shrink: 0; font-style: normal; color: var(--muted); }
+.skin-d .sprice { order: 3; margin-top: 0; padding-top: 12px; border-top: 1px solid rgba(17,24,39,.08); }
+.skin-d .myrow { order: 3; }
+.skin .sprice .p { font-size: 22px; }
+.cband:has(~ .lead2) .cwhat { display: none; }
+@media (max-height: 700px), (max-width: 345px) { .skin .lead2 { font-size: 14px; margin-left: 16px; margin-right: 16px; } .skin .now { margin-left: 16px; margin-right: 16px; } .skin-d .sprice { padding-top: 8px; } .skin .sprice .p { font-size: 20px; } }

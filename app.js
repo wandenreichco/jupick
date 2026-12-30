@@ -826,7 +826,8 @@
     const longPx = priceTxt(p.last).length >= 10;
     const price = `<div class="sprice num${longPx ? ' long' : ''}"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${longPx ? String(badge).replace('내 스타일 · ', '') : badge}</span></div>`;
     const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
-    const about = s.about ? `<div class="about"><b>${s.style === 'etf' || /펀드/.test(s.what || '') ? '어떤 상품' : '어떤 회사'}</b><p>${esc(s.about)}</p></div>` : '';
+    const nw0 = ((FUND[s.code] || {}).news || [])[0];
+    const about = (s.about ? `<p class="lead2">${esc(s.about)}</p>` : '') + (nw0 ? `<div class="now"><b>요즘 뉴스</b><span>${esc(nw0.t)}</span><em class="num">${esc(newsDate(nw0.d))}</em></div>` : '');
     const take = SKIN === 'c'
         ? `<div class="duo"><div class="du good"><b>좋은 점</b><span>${good}</span></div><div class="du risk"><b>조심할 점</b><span>${risk}</span></div></div>`
         : `<div class="take"><div class="tk good"><b>좋은 점</b><span>${good}</span></div><div class="tk risk"><b>조심할 점</b><span>${risk}</span></div></div>`;
@@ -853,6 +854,7 @@
       <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>픽</button>
       <button type="button" data-act="tab" data-v="search"${cur('search')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>검색</button>
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
+      <button type="button" data-act="tab" data-v="me"${cur('me')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.200 1.900 7 5.500"/></svg>내 프로필</button>
     </nav>`;
   }
 
@@ -1014,7 +1016,37 @@
       </section>
       <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
       ${P.rows.length ? `<section class="panel hold" aria-label="보유 종목">${donut}<div class="hlist">${rows}</div><div class="mix-f num">가상머니 ${won(S.cash)} 포함 총자산 <b>${won(P.total)}</b></div></section>` : rows}
-      <div class="sec-title"><b>내 기록</b><span class="num">${streak() > 1 ? streak() + '일 연속 · ' : ''}${S.visitDays.length}일 접속 · 스와이프 ${S.swipes}번</span></div>
+      <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
+    </div>`;
+  }
+
+  // ---------- profile ----------
+  function profileTab() {
+    const inc = INCOMES.find((x) => x.id === S.income);
+    const days = S.signupDate ? Math.max(1, Math.round((Date.parse(today()) - Date.parse(S.signupDate)) / 86400000) + 1) : 1;
+    const buys = S.trades.filter((t) => t.t === 'buy').length, sells = S.trades.filter((t) => t.t !== 'buy').length;
+    const P = portfolio();
+    const styleBox = S.trial
+      ? `<p class="pf-p">아직 스타일을 고르지 않았어요. 고르면 그 스타일 종목이 더 많이 나와요.</p><button type="button" class="btn" data-act="askGo">내 스타일 고르기</button>`
+      : `<div class="pf-styles">${STYLES.map((x) => `<button type="button" class="pf-style" data-act="pstyle" data-v="${x.id}" aria-pressed="${S.styles.includes(x.id)}"><b>${x.name}</b><span>${x.desc}</span></button>`).join('')}</div><p class="small">여러 개 골라도 돼요. 다음 카드 묶음부터 반영돼요.</p>`;
+    const moneyBox = S.trial ? '' : `<section class="panel pf" aria-label="하루 가상머니">
+        <div class="pf-row"><div><div class="label">하루 가상머니</div><b class="pf-big num">${man(daily())}</b></div><button type="button" class="chip-btn" data-act="pincome">${view.pincome ? '닫기' : '바꾸기'}</button></div>
+        <p class="pf-p">${inc ? esc(inc.label.replace(' · ', ', ')) + ' 기준이에요. ' : ''}접속한 날마다 들어오고, 안 쓴 돈은 계속 쌓여요.</p>
+        ${view.pincome ? `<div class="pf-inc" role="radiogroup" aria-label="한 달 소득">${INCOMES.map((x) => `<button type="button" role="radio" data-act="pincomeSet" data-v="${x.id}" aria-checked="${S.income === x.id}"><span>${esc(x.label.replace(' · ', ', '))}</span><b class="num">하루 ${man(x.daily)}</b></button>`).join('')}</div><p class="small">소득 정보는 지급액 계산에만 써요. 바꾸면 내일 들어오는 돈부터 달라져요.</p>` : ''}
+      </section>`;
+    return `<div class="scroll profile">
+      <section class="panel pf pf-top" aria-label="내 프로필">
+        <div class="pf-id">${logo(44)}<div><b>Jupick ${days}일째</b><span class="num">총자산 ${won(P.total)}${S.investedEver ? ' · 수익률 ' + pct(P.my) : ''}</span></div></div>
+        <dl class="pf-stats num">
+          <div><dt>연속 접속</dt><dd>${streak()}일</dd></div>
+          <div><dt>넘긴 카드</dt><dd>${S.swipes}장</dd></div>
+          <div><dt>매수</dt><dd>${buys}번</dd></div>
+          <div><dt>매도</dt><dd>${sells}번</dd></div>
+        </dl>
+      </section>
+      <div class="sec-title"><b>내 투자 스타일</b></div>
+      <section class="panel pf" aria-label="내 투자 스타일">${styleBox}</section>
+      ${moneyBox}
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
@@ -1105,7 +1137,7 @@
       <div class="rp-verdict ${gap > 0.05 ? 'win' : gap < -0.05 ? 'lose' : ''}">${verdict}</div>
       <div class="rp-vs num"><div><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div><div><span>코스피</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div><div><span>보유</span><b>${P.rows.length}종목</b></div></div>
       ${rows.length > 1 && best.ret - worst.ret >= 0.05 ? `<div class="rp-list">${line('제일 잘한 선택', best)}${line('제일 아쉬운 선택', worst)}</div>` : rows.length === 1 ? `<div class="rp-list">${line('내 종목', best)}</div>` : ''}
-      <p class="lead" style="font-size:14px">오늘 가상머니 <b>${man(daily())}</b>이 들어왔어요. 포트폴리오를 보고, 카드 탭에서 팔지 들고 갈지 정해요.</p>
+      <p class="lead" style="font-size:14px">오늘 가상머니 <b>${man(daily())}</b>이 들어왔어요. 포트폴리오를 보고, 픽 탭에서 팔지 들고 갈지 정해요.</p>
       <button type="button" class="btn" data-act="closeReport">내 포트폴리오 보기</button>
     </div></div>`;
   }
@@ -1184,7 +1216,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -1219,7 +1251,7 @@
     const steps = [
       hide('.crowd'), plotH(120), hide('.more'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
       hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
-      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'), hide('.tk.risk'), hide('.range, .ranges'),
+      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'), hide('.tk.risk'), hide('.range, .ranges'), hide('.now'),
     ];
     for (const step of steps) { if (!over()) break; step(); }
     if (plot && !over()) {
@@ -1343,6 +1375,13 @@
       track('start'); track('try');
       startDay(); S.trialDaily = daily(); save(); render(); return;
     }
+    if (a === 'pstyle') {
+      const next = S.styles.includes(v) ? S.styles.filter((x) => x !== v) : S.styles.concat(v);
+      if (!next.length) { toast('스타일은 하나 이상 골라주세요'); return; }
+      S.styles = next; save(); track('profile', { what: 'style', styles: next.join(',') }); render(); return;
+    }
+    if (a === 'pincome') { view.pincome = !view.pincome; render(); return; }
+    if (a === 'pincomeSet') { S.income = v; view.pincome = false; save(); track('profile', { what: 'daily' }); render(); toast('내일부터 하루 ' + man(daily()) + '이 들어와요'); return; }
     if (a === 'skin') { SKIN = v || ''; try { localStorage.setItem('jupick.skin2', SKIN); } catch {} view.flipped = false; render(); return; }
     if (a === 'askLater') { view.ask = false; render(); return; }
     if (a === 'askGo') { view.ask = false; S.screen = 'income'; clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; save(); render(); return; }
