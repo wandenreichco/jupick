@@ -357,12 +357,12 @@
 
   // Buy or sell from search or the portfolio: same fill rules as a swipe, without touching the deck.
   // hold the buy button to buy more: 1만 -> 3만 -> 5만, bought on release
-  const CHARGE = [1, 3, 5];
+  const CHARGE = [3, 5, 10, 30, 50, 100];
+  const chargeStep = (i) => (i < CHARGE.length ? CHARGE[i] : 100 * (i - CHARGE.length + 2));
   let charge = { amt: 0, el: null, timers: [] };
   function takeAmt() {
-    let a = charge.amt || CFG.buyAmount; charge.amt = 0;
-    while (a > CFG.buyAmount && S.cash < a) a -= CFG.buyAmount * 2;
-    return Math.max(a, CFG.buyAmount);
+    const a = charge.amt || CFG.buyAmount; charge.amt = 0;
+    return a > CFG.buyAmount && S.cash >= a ? a : CFG.buyAmount;
   }
   function chargeEnd(keep) {
     charge.timers.forEach(clearTimeout); charge.timers = [];
@@ -376,15 +376,17 @@
     const sp = el.querySelector('span') || el;
     charge.el = el; charge.label = sp.textContent; charge.amt = 0;
     el.classList.add('charging');
-    CHARGE.slice(1).forEach((m, i) => charge.timers.push(setTimeout(() => {
-      const a = CFG.buyAmount * m;
+    const step = (i) => {
+      const m = chargeStep(i), a = CFG.buyAmount * m;
       if (S.cash < a || charge.el !== el) return;
       charge.amt = a; sp.textContent = man(a) + ' 매수';
-      el.classList.remove('bump'); void el.offsetWidth; el.classList.add('c' + m, 'bump');
+      el.classList.remove('bump'); void el.offsetWidth; el.classList.add(i ? 'c5' : 'c3', 'bump');
       let bd = el.querySelector('.xn'); if (!bd) { bd = document.createElement('i'); bd.className = 'xn num'; el.appendChild(bd); }
       bd.textContent = '×' + m;
-      if (navigator.vibrate) try { navigator.vibrate(m >= 5 ? [25, 50, 35] : 25); } catch {}
-    }, 450 + i * 600)));
+      if (navigator.vibrate) try { navigator.vibrate(i ? [25, 40, 30] : 25); } catch {}
+      charge.timers.push(setTimeout(() => step(i + 1), 520));
+    };
+    charge.timers.push(setTimeout(() => step(0), 450));
   }
   document.addEventListener('pointerdown', (e) => { charge.amt = 0; const el = e.target.closest && e.target.closest('.act.go:not(.sell):not([data-short])'); if (el) chargeStart(el); }, true);
   // Android Chrome sends no click after a long press, so a charged buy fires on pointerup and the click that may follow is dropped
@@ -1012,7 +1014,7 @@
     return `<div class="scroll search">
       <label class="sbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="종목 이름이나 코드로 찾기" aria-label="종목 검색" value="${esc(view.q || '')}"></label>
       <div id="sres" class="sres">${UNI.length || STOCKS.length ? searchResults() : '<div class="empty">종목을 불러오는 중이에요…</div>'}</div>
-      <p class="small">한 번에 ${man(CFG.buyAmount)}씩 사고, 매수를 꾹 누르면 3만원, 5만원까지 사요. 팔 때는 가진 만큼 전부 팔아요. 가상머니로 하는 모의투자예요.</p>
+      <p class="small">한 번에 ${man(CFG.buyAmount)}씩 사고, 매수를 꾹 누르면 3만, 5만, 10만원… 가진 현금까지 크게 사요. 팔 때는 가진 만큼 전부 팔아요. 가상머니로 하는 모의투자예요.</p>
     </div>`;
   }
 
@@ -1213,7 +1215,7 @@
       ${view.sheetTab === 'news' ? (newsHTML(code, true) || '<div class="empty">최근에 이 종목 이름이 들어간 기사를 찾지 못했어요.</div>') : `${kpisHTML(code)}
       ${hasHist ? statsHTML(code) + insightHTML(p) : ''}
       ${s.good ? prosHTML(s) : ''}`}
-      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}, 꾹 누르면 5만원까지 사요</p>
+      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}, 꾹 누르면 더 크게 사요</p>
       <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
   }
