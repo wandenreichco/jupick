@@ -140,8 +140,54 @@
   }
 
   // ---------- data ----------
-  const stock = (code) => STOCKS.find((s) => s.code === code);
-  const pr = (code) => PRICES && PRICES.stocks && PRICES.stocks[code];
+  // The wider universe: stocks that can be searched and traded but are not in the swipe deck.
+  let UNI = [];
+  let UNIMAP = {};
+  const HIST = {};
+  const EXTPR = {};
+  const capTxt = (eok) => (!eok ? '' : eok >= 10000 ? (eok >= 1e6 ? Math.round(eok / 10000).toLocaleString('ko-KR') : (Math.round(eok / 1000) / 10).toLocaleString('ko-KR')) + '조' : Math.round(eok).toLocaleString('ko-KR') + '억');
+  const inPool = (code) => STOCKS.some((s) => s.code === code);
+  function stock(code) {
+    const s = STOCKS.find((x) => x.code === code);
+    if (s) return s;
+    const u = UNIMAP[code];
+    if (!u) return undefined;
+    const mk = u.market ? '코스닥' : '코스피';
+    return u.s || (u.s = { code, name: u.name, what: mk + (u.cap ? ' · 시가총액 ' + capTxt(u.cap) : ''), sector: mk, style: null, ext: true });
+  }
+  // Price data in the same shape as data/prices.json: live price from the universe, daily closes from data/hist.
+  function extPr(code) {
+    const u = UNIMAP[code];
+    if (!u) return undefined;
+    const h = HIST[code] && HIST[code].closes ? HIST[code] : null;
+    const c = EXTPR[code];
+    if (c && c.h === h && c.last === u.last) return c.p;
+    const p = { last: u.last, prevClose: u.chg > -100 ? u.last / (1 + u.chg / 100) : u.last, lastDate: (PRICES && PRICES.kospi && PRICES.kospi.lastDate) || '', dates: [], closes: [] };
+    if (h) {
+      const d6 = p.lastDate.replace(/-/g, '').slice(2);
+      p.dates = h.dates.slice(); p.closes = h.closes.slice();
+      if (d6 && p.dates[p.dates.length - 1] < d6) { p.dates.push(d6); p.closes.push(u.last); } else p.closes[p.closes.length - 1] = u.last;
+      const cl = p.closes, at = (n) => cl[Math.max(0, cl.length - 1 - n)], r = (b) => (b ? Math.round((u.last / b - 1) * 1000) / 10 : null);
+      p.high52 = Math.max(...cl); p.low52 = Math.min(...cl);
+      p.ret1m = r(at(21)); p.ret3m = r(at(63)); p.ret1y = r(cl[0]);
+    }
+    EXTPR[code] = { h, last: u.last, p };
+    return p;
+  }
+  const pr = (code) => (PRICES && PRICES.stocks && PRICES.stocks[code]) || extPr(code);
+  function loadHist(code) {
+    if (inPool(code) || !UNIMAP[code] || HIST[code]) return Promise.resolve();
+    HIST[code] = { loading: true };
+    return fetch('data/hist/' + code + '.json?t=' + Math.floor(Date.now() / 3600000)).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      HIST[code] = j && j.closes && j.closes.length > 1 ? j : { none: true };
+    }, () => { HIST[code] = { none: true }; });
+  }
+  function setUniverse(u) {
+    UNI = ((u && u.stocks) || []).map((r) => ({ code: r[0], name: r[1], market: r[2], last: r[3], chg: r[4], cap: r[5] }));
+    UNIMAP = {};
+    for (const x of UNI) UNIMAP[x.code] = x;
+    SINDEX = null;
+  }
   const priceOf = (code) => (pr(code) ? pr(code).last : null);
   const kospiNow = () => (PRICES && PRICES.kospi ? PRICES.kospi.last : null);
   const tradable = () => STOCKS.filter((s) => pr(s.code));
@@ -208,13 +254,13 @@
     if (S.deckDate !== d) buildRound();
     if (S.holdDate !== d) {
       S.holdDate = d;
-      S.holdQueue = Object.keys(S.holdings).filter((c) => pr(c));
+      S.holdQueue = Object.keys(S.holdings).filter((c) => inPool(c) && pr(c));
       S.holdTotal = S.holdQueue.length;
     }
     save();
     recordVisit();
     if (granted && S.received > daily()) {
-      if (S.holdQueue.length) { view.report = true; S.tab = 'cards'; track('report_shown', { holds: S.holdQueue.length, streak: streak() }); }
+      if (Object.keys(S.holdings).length) { view.report = true; S.tab = 'cards'; track('report_shown', { holds: Object.keys(S.holdings).length, streak: streak() }); }
       else if (S.trial && S.swipes >= 3) view.ask = true;
       else toast('오늘 가상머니 ' + man(daily()) + ' 들어왔어요');
     }
@@ -294,6 +340,44 @@
         toast(s.name + ' 패스', { undo: snap, quick: true });
         track('swipe', { code: s.code, dir: 'pass', disc: !!cur.disc, round: S.round, style: s.style });
       }
+    }
+    save();
+    render();
+    if (view.spent) { spendFx(view.spent); view.spent = 0; }
+  }
+
+  // Buy or sell from search or the portfolio: same fill rules as a swipe, without touching the deck.
+  function trade(code, side) {
+    const s = stock(code), price = priceOf(code), k = kospiNow();
+    if (!s || !price) return;
+    const snap = JSON.stringify(S);
+    const d = today();
+    if (!S.day || S.day.date !== d) S.day = { date: d, buy: 0, pass: 0, bought: [] };
+    if (side === 'buy') {
+      const amt = CFG.buyAmount;
+      if (S.cash < amt) { toast('가상머니가 모자라요. 내일 ' + man(daily()) + '이 또 들어와요'); track('trade', { code, dir: 'buy_fail' }); return; }
+      const h = S.holdings[code] || { invested: 0, shares: 0, kUnits: 0, since: Date.now() };
+      h.invested += amt; h.shares += amt / price; h.kUnits += k ? amt / k : 0;
+      S.holdings[code] = h;
+      S.cash -= amt; S.investedEver += amt;
+      S.trades.push({ t: 'buy', code, amt, price, k, at: Date.now() });
+      if (S.trades.length > 300) S.trades = S.trades.slice(-300);
+      S.day.buy++; S.day.bought.push(code);
+      toast(s.name + ' 샀다! ' + man(amt) + ' · ' + fillNote(price), { undo: snap, kind: 'buy' });
+      view.spent = amt;
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
+      track('trade', { code, dir: 'buy', ext: !!s.ext, src: S.tab });
+    } else {
+      const h = S.holdings[code];
+      if (!h) return;
+      const val = h.shares * price;
+      const kVal = k && h.kUnits ? h.kUnits * k : h.invested;
+      S.cash += val; S.realized += val - h.invested; S.kRealized += kVal - h.invested;
+      delete S.holdings[code];
+      S.holdQueue = S.holdQueue.filter((c) => c !== code);
+      S.trades.push({ t: 'sell', code, amt: Math.round(val), price, k, at: Date.now() });
+      toast(s.name + ' 매도! ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap });
+      track('trade', { code, dir: 'sell', ext: !!s.ext, src: S.tab, ret: Math.round((val / h.invested - 1) * 1000) / 10 });
     }
     save();
     render();
@@ -674,6 +758,7 @@
     const cur = (t) => (S.tab === t ? ' aria-current="page"' : '');
     return `<nav class="tabs" aria-label="메뉴">
       <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>카드</button>
+      <button type="button" data-act="tab" data-v="search"${cur('search')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>검색</button>
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
     </nav>`;
   }
@@ -709,6 +794,51 @@
     return `<div class="deck-wrap${SKIN ? ' sk-' + SKIN : ''}">${PREVIEW ? skinBar() : ''}${head}<div class="stage">${stage}</div>${actions}</div>`;
   }
 
+  // ---------- search ----------
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const choOf = (t) => [...t].map((ch) => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join('');
+  const normQ = (t) => String(t || '').toLowerCase().replace(/\s+/g, '');
+  let SINDEX = null;
+  function searchIndex() {
+    if (SINDEX) return SINDEX;
+    const list = UNI.map((u) => ({ code: u.code, name: u.name, cap: u.cap, market: u.market ? '코스닥' : '코스피' }));
+    for (const s of STOCKS) if (!UNIMAP[s.code] && pr(s.code)) list.push({ code: s.code, name: s.name, cap: 0, market: s.style === 'etf' ? 'ETF' : '코스피' });
+    for (const x of list) { x.key = normQ(x.name); x.cho = choOf(x.key); }
+    return (SINDEX = list);
+  }
+  const chgOf = (code) => { const p = pr(code); return p && p.prevClose ? (p.last / p.prevClose - 1) * 100 : 0; };
+  const SORTS = [['cap', '시가총액순'], ['up', '많이 오른'], ['down', '많이 내린']];
+  function searchResults() {
+    const all = searchIndex();
+    const q = normQ(view.q);
+    let list, head = '';
+    if (q) {
+      const onlyCho = [...q].every((ch) => CHO.includes(ch));
+      list = all.filter((x) => (onlyCho ? x.cho.includes(q) : x.key.includes(q)) || x.code.startsWith(q))
+        .sort((a, b) => (b.key.startsWith(q) - a.key.startsWith(q)) || (b.cap - a.cap)).slice(0, 40);
+      if (!list.length) return `<div class="empty">'${esc(view.q.trim())}'에 맞는 종목이 없어요. 지금은 코스피·코스닥 시가총액 상위 ${all.length}종목을 찾을 수 있어요.</div>`;
+    } else {
+      const sort = view.sort || 'cap';
+      list = all.slice();
+      if (sort === 'cap') list.sort((a, b) => b.cap - a.cap);
+      else list.sort((a, b) => (sort === 'up' ? chgOf(b.code) - chgOf(a.code) : chgOf(a.code) - chgOf(b.code)));
+      list = list.slice(0, 30);
+      head = `<div class="schips" role="group" aria-label="정렬">${SORTS.map(([id, label]) => `<button type="button" class="pchip" data-act="sort" data-v="${id}" aria-pressed="${id === sort}">${label}</button>`).join('')}</div>`;
+    }
+    return head + list.map((x) => {
+      const p = priceOf(x.code), c = chgOf(x.code);
+      const s = stock(x.code) || { code: x.code, name: x.name, sector: x.market };
+      return `<button type="button" class="hrow srow" data-act="detailCode" data-v="${esc(x.code)}">${logoHTML(s)}<div class="hmain"><div class="n">${esc(x.name)}${S.holdings[x.code] ? '<em class="own">보유</em>' : ''}</div><div class="m num">${esc(x.code)} · ${esc(x.market)}</div></div><div class="rt num"><div class="n">${p ? priceTxt(p) : '-'}</div><div class="m" style="color:${colorOf(c)}">${pct(c)}</div></div></button>`;
+    }).join('');
+  }
+  function searchTab() {
+    return `<div class="scroll search">
+      <label class="sbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="종목 이름이나 코드로 찾기" aria-label="종목 검색" value="${esc(view.q || '')}"></label>
+      <div id="sres" class="sres">${UNI.length || STOCKS.length ? searchResults() : '<div class="empty">종목을 불러오는 중이에요…</div>'}</div>
+      <p class="small">한 번에 ${man(CFG.buyAmount)}씩 사고, 팔 때는 가진 만큼 전부 팔아요. 가상머니로 하는 모의투자예요.</p>
+    </div>`;
+  }
+
   function portTab() {
     const P = portfolio();
     const gap = P.my - P.kospi;
@@ -719,7 +849,7 @@
       : gap > 0 ? '코스피보다 ' + gap.toFixed(1) + '%p 앞서고 있어요' : '코스피보다 ' + (-gap).toFixed(1) + '%p 뒤처지고 있어요';
     const rows = P.rows.length
       ? P.rows.map((r) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">산 금액 ${won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div>${r.kret === null || fresh ? '' : `<div class="vk ${r.ret - r.kret > 0.05 ? 'w' : r.ret - r.kret < -0.05 ? 'l' : ''}">코스피 대비 ${(r.ret - r.kret >= 0 ? '+' : '') + (r.ret - r.kret).toFixed(1)}%p</div>`}</div></button>`).join('')
-      : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘겨보세요.</div>';
+      : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘기거나 검색에서 골라 사보세요.</div>';
     const cmp = fresh ? [] : P.rows.filter((r) => r.kret !== null);
     const beat = cmp.filter((r) => r.ret - r.kret > 0.05).length;
     const top = cmp.slice().sort((a, b) => (b.ret - b.kret) - (a.ret - a.kret));
@@ -821,8 +951,8 @@
       { k: '3개월 수익률', v: fmtR(p.ret3m), d: '세 달 전에 샀다면' },
       { k: '1년 수익률', v: fmtR(p.ret1y), d: '1년 전에 샀다면' },
       { k: '1년 최고가 대비', v: fromHigh == null ? '-' : pct(fromHigh), d: '최고점에서 얼마나 내려왔나' },
-      { k: '1년 최고가', v: priceTxt(p.high52), d: '최근 1년 중 가장 비쌌던 값' },
-      { k: '1년 최저가', v: priceTxt(p.low52), d: '최근 1년 중 가장 쌌던 값' },
+      { k: '1년 최고가', v: p.high52 ? priceTxt(p.high52) : '-', d: '최근 1년 중 가장 비쌌던 값' },
+      { k: '1년 최저가', v: p.low52 ? priceTxt(p.low52) : '-', d: '최근 1년 중 가장 쌌던 값' },
     ];
     return `<div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
   }
@@ -861,12 +991,22 @@
     const p = pr(code);
     if (!s || !p) return '';
     const h = S.holdings[code];
-    return `<div class="sheet-bg" data-act="closeDetail"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(s.name)} 자세히">
-      <div class="sheet-head"><b>${esc(s.name)} 자세히</b><button type="button" class="close" data-act="closeDetail">닫기</button></div>
-      <p class="lead">${esc(s.what)} · ${esc(s.sector)}</p>
-      ${statsHTML(code)}
-      ${h ? `<p class="lead num">내가 산 금액 ${won(h.invested)} · 지금 ${won(h.shares * p.last)}</p>` : ''}
-      <p class="small">시세 기준: ${esc(p.lastDate || '')} · 지연 시세</p>
+    const c = p.prevClose ? (p.last / p.prevClose - 1) * 100 : 0;
+    const hasHist = p.closes && p.closes.length > 1;
+    const waiting = s.ext && HIST[code] && HIST[code].loading;
+    const val = h ? h.shares * p.last : 0;
+    const mine = h ? `<div class="mybox num"><div><span>내가 산 금액</span><b>${won(h.invested)}</b></div><div><span>지금</span><b>${won(val)}</b></div><div><span>수익률</span><b style="color:${colorOf((val / h.invested - 1) * 100)}">${pct((val / h.invested - 1) * 100)}</b></div></div>` : '';
+    const short = S.cash < CFG.buyAmount;
+    return `<div class="sheet-bg" data-act="closeDetail"><div class="sheet stock" role="dialog" aria-modal="true" aria-label="${esc(s.name)}">
+      <div class="sheet-head"><div class="sh-id">${logoHTML(s)}<div><b>${esc(s.name)}</b><span class="num">${esc(code)} · ${esc(s.what)}</span></div></div><button type="button" class="close" data-act="closeDetail">닫기</button></div>
+      <div class="sh-price num"><b>${priceTxt(p.last)}</b><span class="chg" style="color:${colorOf(c)}">${c > 0.05 ? '▲ ' : c < -0.05 ? '▼ ' : ''}${pct(c)}</span></div>
+      ${hasHist ? chart(p) : waiting ? '<div class="empty">차트를 불러오는 중이에요…</div>' : ''}
+      ${mine}
+      ${kpisHTML(code)}
+      ${hasHist ? statsHTML(code) : ''}
+      ${s.good ? prosHTML(s) : ''}
+      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}지연 시세 · 한 번에 ${man(CFG.buyAmount)}씩 사요</p>
+      <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
   }
 
@@ -917,7 +1057,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -1048,6 +1188,8 @@
     view.detail = code || (cur && cur.s.code);
     if (view.detail) track('detail', { code: view.detail });
     render();
+    const want = view.detail;
+    if (want && !inPool(want) && !HIST[want]) loadHist(want).then(() => { if (view.detail === want) render(); });
   }
 
   // ---------- events ----------
@@ -1099,6 +1241,8 @@
     }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
     if (a === 'detailCode') { openDetail(v); return; }
+    if (a === 'trade') { if (view.detail) trade(view.detail, v); return; }
+    if (a === 'sort') { view.sort = v; const box = document.getElementById('sres'); if (box) box.innerHTML = searchResults(); return; }
     if (a === 'flip') { flipCard(); return; }
     if (a === 'backTab') { view.backTab = v; track('back_tab', { v }); render(); return; }
     if (a === 'period') { view.period = v; track('period', { v }); render(); return; }
@@ -1119,6 +1263,14 @@
       S = blank(); S.uid = uid; save(); render(); return;
     }
   });
+
+  $app.addEventListener('input', (e) => {
+    if (e.target.id !== 'q') return;
+    view.q = e.target.value;
+    const box = document.getElementById('sres');
+    if (box) { box.innerHTML = searchResults(); box.parentElement.scrollTop = 0; }
+  });
+  $app.addEventListener('keydown', (e) => { if (e.target.id === 'q' && e.key === 'Enter') e.target.blur(); });
 
   document.addEventListener('keydown', (e) => {
     if (S.screen !== 'app' || S.tab !== 'cards') return;
@@ -1192,6 +1344,12 @@
         fetch('data/prices.json' + bust).then((r) => r.json()),
       ]);
       STOCKS = st; PRICES = px;
+      fetch('data/universe.json' + bust).then((r) => r.json()).then((u) => {
+        setUniverse(u);
+        const held = Object.keys(S.holdings).filter((c) => !inPool(c));
+        render();
+        if (held.length) Promise.all(held.map(loadHist)).then(render);
+      }).catch(() => {});
       fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); render(); }).catch(() => {});
       fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = (f && f.stocks) || {}; render(); }).catch(() => {});
     } catch (err) {
