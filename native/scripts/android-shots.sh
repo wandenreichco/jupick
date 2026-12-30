@@ -7,6 +7,8 @@ adb shell settings put global hide_error_dialogs 1   # the emulator's own launch
 adb install -r native/android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n $APP/.MainActivity
 sleep 12
+# If the emulator's launcher hung, its dialog has "Wait" here; otherwise this spot on the start screen is empty.
+adb shell input tap 330 1360; sleep 2
 adb exec-out screencap -p > shots/android-1-start.png
 # Positions on the 1080x2400 screen of the pixel_6 profile.
 adb shell input tap 540 2190; sleep 4   # start button
