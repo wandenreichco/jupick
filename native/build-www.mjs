@@ -12,9 +12,18 @@ await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 for (const f of ['app.js', 'style.css', 'config.js', 'privacy.html']) await cp(new URL(f, ROOT), new URL(f, OUT));
 for (const d of ['assets', 'data']) await cp(new URL(d, ROOT), new URL(d, OUT), { recursive: true });
+
+// Logos in assets/lx are not in the repository, so the app loads those from the live site.
+const change = async (from, to) => {
+  const f = new URL('app.js', OUT), js = await readFile(f, 'utf8');
+  if (!js.includes(from)) throw new Error('app.js no longer contains: ' + from);
+  await writeFile(f, js.replace(from, () => to));
+};
+await change("assets/${LOGOS.has(logoCode(s.code)) ? 'logos' : 'lx'}/", "${LOGOS.has(logoCode(s.code)) ? '' : 'https://wandenreichco.github.io/jupick/'}assets/${LOGOS.has(logoCode(s.code)) ? 'logos' : 'lx'}/");
 if (!logos) {
+  await change('<img src="assets/logos/003230.png" alt="" width="30" height="30">', '');
   await rm(new URL('assets/logos', OUT), { recursive: true, force: true });
-  await writeFile(new URL('data/logos.json', OUT), '{"codes":[]}');
+  await writeFile(new URL('data/logos.json', OUT), '{"codes":[],"x":[]}');
 }
 if (process.env.JUPICK_METRICS === '0') {
   const cfg = new URL('config.js', OUT);

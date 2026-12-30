@@ -10,13 +10,13 @@ const KEYS = ['jupick.v1', 'jupick.queue.v1'];
 
 // Market data comes from the live site; the copy inside the app is the offline fallback.
 // logos.json is always the bundled one, because the images it lists are bundled too.
-const LIVE = { 'data/stocks.json': Array.isArray, 'data/prices.json': (j) => !!(j && j.stocks), 'data/fundamentals.json': (j) => !!(j && j.stocks), 'data/universe.json': (j) => !!(j && Array.isArray(j.stocks)) };
-// One-year charts of searched stocks exist only on the live site; without them the app leaves the chart out.
-const HIST = /^data\/hist\/\w+\.json$/;
+const LIVE = { 'data/stocks.json': Array.isArray, 'data/prices.json': (j) => !!(j && j.stocks), 'data/fundamentals.json': (j) => !!(j && j.stocks), 'data/profiles.json': (j) => !!(j && j.profiles), 'data/universe.json': (j) => !!(j && Array.isArray(j.stocks)) };
+// These exist only on the live site, not in the repository; without them the app leaves that part out.
+const LIVE_ONLY = /^data\/(hist\/\w+|newsx)\.json$/;
 const webFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const path = typeof input === 'string' ? input.split('?')[0] : '';
-  if (HIST.test(path)) return webFetch(SITE + input, init);
+  if (LIVE_ONLY.test(path)) return webFetch(SITE + input, init);
   if (LIVE[path]) {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), 6000);
@@ -55,6 +55,9 @@ async function restore() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) backup(); });
 setInterval(backup, 15000);
+
+// Offline, a logo from the live site cannot load: leave its place empty instead of a broken-image mark.
+document.addEventListener('error', (e) => { if (e.target.matches && e.target.matches('img.logo')) e.target.style.visibility = 'hidden'; }, true);
 
 // Android back button: close what is open, otherwise leave the app.
 App.addListener('backButton', () => {
