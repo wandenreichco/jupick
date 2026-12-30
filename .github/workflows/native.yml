@@ -26,11 +26,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: native/package-lock.json }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with: { distribution: temurin, java-version: 21, cache: gradle, cache-dependency-path: 'native/android/**/*.gradle*' }
       - run: npm ci && npm run sync
       - name: Build a test APK and an unsigned release bundle
         working-directory: native/android
-        run: ./gradlew --no-daemon assembleDebug bundleRelease
+        run: |
+          # Maven Central sometimes answers 429 (too many requests) to shared runners; fetch the libraries with
+          # pauses in between. The build itself then runs once, so a real build error still fails right away.
+          for wait in 20 60 120 0; do
+            ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath -q > /dev/null && break
+            sleep "$wait"
+          done
+          ./gradlew --no-daemon assembleDebug bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: android
