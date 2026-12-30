@@ -385,7 +385,15 @@
     }, 450 + i * 600)));
   }
   document.addEventListener('pointerdown', (e) => { charge.amt = 0; const el = e.target.closest && e.target.closest('.act.go:not(.sell):not([data-short])'); if (el) chargeStart(el); }, true);
-  document.addEventListener('pointerup', () => { if (charge.el) chargeEnd(true); });
+  // Android Chrome sends no click after a long press, so a charged buy fires on pointerup and the click that may follow is dropped
+  let chargeFire = false, chargeMute = 0;
+  document.addEventListener('pointerup', () => {
+    if (!charge.el) return;
+    const el = charge.el, had = charge.amt > 0;
+    chargeEnd(true);
+    if (had && el.isConnected) { chargeMute = Date.now() + 500; chargeFire = true; try { el.click(); } finally { chargeFire = false; } }
+  });
+  document.addEventListener('click', (e) => { if (!chargeFire && Date.now() < chargeMute && e.target.closest && e.target.closest('.act')) { e.stopPropagation(); e.preventDefault(); } }, true);
   document.addEventListener('pointercancel', () => chargeEnd(false));
   document.addEventListener('pointerout', (e) => { if (charge.el && e.target === charge.el && !charge.el.contains(e.relatedTarget)) chargeEnd(false); });
   document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.act')) e.preventDefault(); });
