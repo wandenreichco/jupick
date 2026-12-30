@@ -85,7 +85,9 @@ jobs:
           git add assets/logos data/logos.json 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "Update market data"
-            git push
+            # main may have moved while the data was being fetched; never fail the deploy over that
+            git pull --rebase --autostash -X theirs origin main || git rebase --abort || true
+            git push || echo "push skipped; the next run commits the data"
           fi
       - name: Stamp the build so phones never keep an old copy
         run: |
