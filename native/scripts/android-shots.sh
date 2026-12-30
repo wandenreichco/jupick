@@ -14,5 +14,7 @@ adb exec-out screencap -p > shots/android-2-card.png
 adb shell input swipe 300 1100 1000 1100 150; sleep 3
 adb shell input tap 900 2260; sleep 3   # portfolio tab
 adb exec-out screencap -p > shots/android-3-portfolio.png
+adb shell input tap 540 2260; sleep 3   # search tab
+adb exec-out screencap -p > shots/android-4-search.png
 adb logcat -d | grep -iE "Capacitor|chromium|AndroidRuntime" | tail -80 > shots/android-log.txt || true
 adb shell pidof $APP
