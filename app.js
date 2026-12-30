@@ -346,7 +346,7 @@
         }
       } else {
         S.day.pass++;
-        toast(s.name + ' 패스했어요', { undo: snap, quick: true });
+        clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; // a pass needs no announcement
         track('swipe', { code: s.code, dir: 'pass', disc: !!cur.disc, round: S.round, style: s.style });
       }
     }
