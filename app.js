@@ -539,6 +539,8 @@
     return { pts, per, parts, buys, old: dayOf(T[0].key) < +monthAgo, slots: period === 'd' ? 79 : pts.length };
   }
 
+  // KOSPI's own colour: far from the black line and from the red/blue that mean up and down.
+  const KS = '#F08C00';
   const raceState = { p: 'a', sel: null, more: false };
   const pp = (v) => Math.abs(v).toFixed(1) + '%p';
   const r1 = (v) => Math.round(v * 10) / 10;
@@ -631,17 +633,17 @@
     }).join('');
     const ks = line((q) => q.ks).replace('M', 'L');
     const area = line((q) => q.me) + pts.map((q, i) => 'L' + X(i).toFixed(1) + ' ' + Y(q.ks).toFixed(1)).reverse().join('') + 'Z';
-    const tag = (y, fill, v) => `<rect x="${pw + 3}" y="${(y - 9).toFixed(1)}" width="${R - 3}" height="18" rx="3" fill="${fill}"/><text x="${pw + 3 + (R - 3) / 2}" y="${(y + 4).toFixed(1)}" text-anchor="middle" class="tag">${pct(v)}</text>`;
+    const tag = (y, fill, v, cls = '') => `<rect x="${pw + 3}" y="${(y - 9).toFixed(1)}" width="${R - 3}" height="18" rx="3" fill="${fill}"/><text x="${pw + 3 + (R - 3) / 2}" y="${(y + 4).toFixed(1)}" text-anchor="middle" class="tag${cls}">${pct(v)}</text>`;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('height', H);
     svg.innerHTML = `<defs><clipPath id="rcu"><path d="M0 -50${ks}L${X(e).toFixed(1)} -50Z"/></clipPath><clipPath id="rcd"><path d="M0 ${H + 50}${ks}L${X(e).toFixed(1)} ${H + 50}Z"/></clipPath></defs>
       ${days}${grid}
       <path d="${area}" fill="${UP}" opacity=".1" clip-path="url(#rcu)"/><path d="${area}" fill="${DOWN}" opacity=".12" clip-path="url(#rcd)"/>
-      <path d="${line((q) => q.ks)}" fill="none" stroke="#9AA0A8" stroke-width="1.25" stroke-linejoin="round"/>${marks}
+      <path d="${line((q) => q.ks)}" fill="none" stroke="${KS}" stroke-width="1.75" stroke-linejoin="round"/>${marks}
       ${extra ? `<path d="${line((q, i) => extra[i])}" fill="none" stroke="#191C22" stroke-width="1.25" stroke-dasharray="4 3"/>` : ''}
       <path d="${line((q) => q.me)}" fill="none" stroke="#191C22" stroke-width="1.75" stroke-linejoin="round" opacity="${extra ? 0.35 : 1}"/>
-      ${tag(yk, '#6B717C', pts[e].ks)}${tag(ym, '#191C22', pts[e].me)}
-      <g visibility="hidden"><line y1="${top}" y2="${top + ph}" stroke="#191C22"/><circle r="3.5" fill="#9AA0A8" stroke="#fff" stroke-width="1.5"/><circle r="4" fill="#191C22" stroke="#fff" stroke-width="1.5"/></g>`;
+      ${tag(yk, KS, pts[e].ks, ' dark')}${tag(ym, '#191C22', pts[e].me)}
+      <g visibility="hidden"><line y1="${top}" y2="${top + ph}" stroke="#191C22"/><circle r="4" fill="${KS}" stroke="#fff" stroke-width="1.5"/><circle r="4" fill="#191C22" stroke="#fff" stroke-width="1.5"/></g>`;
     // Touch, drag or arrow keys read any moment.
     const cur = svg.lastElementChild, [bar, dk, dm] = cur.children;
     let at = e, used = false;
