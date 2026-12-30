@@ -323,7 +323,7 @@
     } else {
       S.pos++;
       S.seen[s.code] = 1;
-      const amt = CFG.buyAmount;
+      const amt = takeAmt();
       if (dir === 'right') {
         if (S.cash < amt) {
           toast('오늘 쓸 가상머니를 다 썼어요. 내일 ' + man(daily()) + '이 또 들어와요');
@@ -337,7 +337,7 @@
           S.cash -= amt;
           S.investedEver += amt;
           S.trades.push({ t: 'buy', code: s.code, amt, price, k, at: Date.now() });
-          if (S.trades.length > 300) S.trades = S.trades.slice(-300);
+          if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
           S.day.buy++; S.day.bought.push(s.code);
           toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
           view.spent = amt;
@@ -346,7 +346,7 @@
         }
       } else {
         S.day.pass++;
-        toast(s.name + ' 패스했어요', { undo: snap, quick: true });
+        clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; // a pass needs no announcement
         track('swipe', { code: s.code, dir: 'pass', disc: !!cur.disc, round: S.round, style: s.style });
       }
     }
@@ -356,6 +356,40 @@
   }
 
   // Buy or sell from search or the portfolio: same fill rules as a swipe, without touching the deck.
+  // hold the buy button to buy more: 1만 -> 3만 -> 5만, bought on release
+  const CHARGE = [1, 3, 5];
+  let charge = { amt: 0, el: null, timers: [] };
+  function takeAmt() {
+    let a = charge.amt || CFG.buyAmount; charge.amt = 0;
+    while (a > CFG.buyAmount && S.cash < a) a -= CFG.buyAmount * 2;
+    return Math.max(a, CFG.buyAmount);
+  }
+  function chargeEnd(keep) {
+    charge.timers.forEach(clearTimeout); charge.timers = [];
+    if (charge.el) { charge.el.classList.remove('charging', 'c3', 'c5'); const sp = charge.el.querySelector('span'); if (sp && charge.label) sp.textContent = charge.label; }
+    charge.el = null;
+    if (!keep) charge.amt = 0;
+  }
+  function chargeStart(el) {
+    chargeEnd(false);
+    if (S.cash < CFG.buyAmount * 3) return;
+    const sp = el.querySelector('span') || el;
+    charge.el = el; charge.label = sp.textContent; charge.amt = 0;
+    el.classList.add('charging');
+    CHARGE.slice(1).forEach((m, i) => charge.timers.push(setTimeout(() => {
+      const a = CFG.buyAmount * m;
+      if (S.cash < a || charge.el !== el) return;
+      charge.amt = a; sp.textContent = man(a) + ' 매수';
+      el.classList.add('c' + m);
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
+    }, 450 + i * 600)));
+  }
+  document.addEventListener('pointerdown', (e) => { charge.amt = 0; const el = e.target.closest && e.target.closest('.act.go:not(.sell):not([data-short])'); if (el) chargeStart(el); }, true);
+  document.addEventListener('pointerup', () => { if (charge.el) chargeEnd(true); });
+  document.addEventListener('pointercancel', () => chargeEnd(false));
+  document.addEventListener('pointerout', (e) => { if (charge.el && e.target === charge.el && !charge.el.contains(e.relatedTarget)) chargeEnd(false); });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.act')) e.preventDefault(); });
+
   function trade(code, side) {
     const s = stock(code), price = priceOf(code), k = kospiNow();
     if (!s || !price) return;
@@ -363,14 +397,14 @@
     const d = today();
     if (!S.day || S.day.date !== d) S.day = { date: d, buy: 0, pass: 0, bought: [] };
     if (side === 'buy') {
-      const amt = CFG.buyAmount;
+      const amt = takeAmt();
       if (S.cash < amt) { toast('가상머니가 모자라요. 내일 ' + man(daily()) + '이 또 들어와요'); track('trade', { code, dir: 'buy_fail' }); return; }
       const h = S.holdings[code] || { invested: 0, shares: 0, kUnits: 0, since: Date.now() };
       h.invested += amt; h.shares += amt / price; h.kUnits += k ? amt / k : 0;
       S.holdings[code] = h;
       S.cash -= amt; S.investedEver += amt;
       S.trades.push({ t: 'buy', code, amt, price, k, at: Date.now() });
-      if (S.trades.length > 300) S.trades = S.trades.slice(-300);
+      if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
       S.day.buy++; S.day.bought.push(code);
       toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
       view.spent = amt;
@@ -436,166 +470,246 @@
     return { rows, value, invested, pnl, my: base ? (pnl / base) * 100 : 0, kospi: base ? (kPnl / base) * 100 : 0, total: S.cash + value };
   }
 
-  // Daily "me vs KOSPI" return series, replayed from trades over daily closes.
-  function raceSeries(P) {
-    const T = S.trades.filter((t) => t.at);
-    const K = PRICES && PRICES.kospi;
-    if (!T.length || !K) return [];
-    const d6 = (ts) => kstParts(new Date(ts)).date.replace(/-/g, '').slice(2);
-    const closeOn = (ser, d) => {
-      if (!ser || !ser.dates) return null;
-      let i = ser.dates.length - 1;
-      while (i >= 0 && ser.dates[i] > d) i--;
-      return i >= 0 ? ser.closes[i] : null;
-    };
-    // The close a trade was filled against: a buy made before 15:30 (or on a day with no session)
-    // used the previous session's close, so that is where its comparison starts.
-    const basis = (ts) => {
-      const k = kstParts(new Date(ts)), td = d6(ts);
-      const ds = K.dates || [];
-      let i = ds.length - 1;
-      while (i >= 0 && (ds[i] > td || (ds[i] === td && k.min < 15 * 60 + 30))) i--;
-      return i >= 0 ? ds[i] : td;
-    };
-    const point = (d, live) => {
-      const hold = {};
-      let realized = 0, kReal = 0, ever = 0;
-      for (const t of T) {
-        const td = d6(t.at);
-        if (!live && td > d) break;
-        const kk = t.k || closeOn(K, basis(t.at)) || K.last;
-        if (t.t === 'buy') {
-          const h = hold[t.code] || (hold[t.code] = { sh: 0, inv: 0, ku: 0 });
-          h.sh += t.amt / t.price; h.inv += t.amt; h.ku += t.amt / kk; ever += t.amt;
-        } else if (hold[t.code]) {
-          const h = hold[t.code];
-          realized += t.amt - h.inv; kReal += h.ku * kk - h.inv; delete hold[t.code];
+  // ---------- me vs KOSPI ----------
+  // Times are numbers, YYMMDDHHMM in KST. Values come from intraday bars where there are any, else from daily closes.
+  let INTRA = null;
+  const INTRAX = {};
+  const tkey = (ts) => +new Date(ts + 9 * 3600 * 1000).toISOString().slice(2, 16).replace(/\D/g, '');
+  const dayOf = (k) => Math.floor(k / 10000);
+  const mdOf = (d) => Math.floor(d / 100) % 100 + '/' + (d % 100);
+  const hmOf = (k) => String(Math.floor(k / 100) % 100).padStart(2, '0') + ':' + String(k % 100).padStart(2, '0');
+  const lastDay = () => +PRICES.kospi.lastDate.replace(/-/g, '').slice(2);
+  // The moment the current prices were taken: 15:30 once the session is over.
+  function nowKey() {
+    const d = lastDay(), u = tkey(Date.parse(PRICES.updatedAt) || Date.now());
+    return dayOf(u) === d && u % 10000 < 1530 ? u : d * 10000 + 1530;
+  }
+  function loadIntra(code) {
+    if (inPool(code) || !UNIMAP[code] || INTRAX[code]) return Promise.resolve();
+    INTRAX[code] = {};
+    return fetch('data/intra/' + code + '.json?t=' + Math.floor(Date.now() / 600000)).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.s) INTRAX[code] = j; }, () => {});
+  }
+  const upto = (arr, k) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; if (arr[m] <= k) a = m + 1; else b = m; } return a - 1; };
+  // Price of a stock (or 'KOSPI') at a time; five picks the 5-minute bars.
+  function pxAt(code, k, five) {
+    const D = code === 'KOSPI' ? PRICES.kospi : pr(code);
+    if (!D) return null;
+    if (k >= nowKey()) return D.last;
+    const d = dayOf(k);
+    const daily = (day) => { const i = D.dates ? upto(D.dates, String(day)) : -1; return i >= 0 ? D.closes[i] : null; };
+    if (k % 10000 >= 1530) return daily(d);
+    const own = INTRAX[code], n = five ? 1 : 0;
+    const t = own && own.s ? own[five ? 't5' : 't30'] : INTRA && INTRA[five ? 't5' : 't30'];
+    const v = own && own.s ? own.s[n] : INTRA && INTRA.s[code] && INTRA.s[code][n];
+    if (t && v) {
+      let seen = false;
+      for (let i = upto(t, d * 10000 + 9999); i >= 0 && dayOf(t[i]) === d; i--) if (v[i] != null) { if (t[i] <= k) return v[i]; seen = true; }
+      if (seen) return daily(d - 1);
+    }
+    // No bars for this stock that day: show the day's close throughout, so the move lands on the open like a gap.
+    return daily(d);
+  }
+  // Every time worth a point: intraday bars plus each day's close, or closes alone when bars don't reach back far enough.
+  function raceTimes(mode) {
+    const now = nowKey(), closes = (PRICES.kospi.dates || []).map((d) => +d * 10000 + 1530);
+    let t = closes;
+    if (mode === 'day') t = closes.filter((k) => dayOf(k) < lastDay()).slice(-1).concat((INTRA && INTRA.t5 || []).filter((k) => dayOf(k) === lastDay()));
+    else if (mode === 'bars' && INTRA && INTRA.t30.length) t = closes.concat(INTRA.t30).sort((a, b) => a - b);
+    return t.filter((k) => k < now).concat(now);
+  }
+  // Replays the trades over those times. Returns won amounts, in total and per stock, starting from zero.
+  function raceData(P, period) {
+    const T = S.trades.filter((t) => t.at).map((t) => ({ ...t, key: tkey(t.at) }));
+    if (!T.length || !PRICES || !PRICES.kospi) return null;
+    const barsFrom = INTRA && INTRA.t30.length ? dayOf(INTRA.t30[0]) : 1e9;
+    const old = dayOf(T[0].key) < barsFrom;
+    const all = raceTimes(period === 'd' ? 'day' : period === 'a' && old ? 'close' : 'bars');
+    let from = Math.max(0, upto(all, T[0].key));
+    if (period !== 'a') {
+      const back = period === 'd' ? 1 : period === 'w' ? 5 : 21;
+      const days = (PRICES.kospi.dates || []).filter((d) => +d < lastDay()).slice(-back);
+      if (days.length) from = Math.max(from, all.indexOf(+days[0] * 10000 + 1530));
+    }
+    let times = all.slice(from);
+    if (times.length < 2) times = [all[Math.max(0, all.length - 2)], all[all.length - 1]];
+    const codes = [...new Set(T.map((t) => t.code))];
+    const per = {};
+    for (const c of codes) {
+      const mine = T.filter((t) => t.code === c);
+      let h = null, me = 0, ks = 0, n = 0;
+      per[c] = times.map((k, i) => {
+        // A trade made after the latest price still counts at the last point: that is the position held now.
+        for (; n < mine.length && (mine[n].key < k || i === times.length - 1); n++) {
+          const t = mine[n], kk = t.k || pxAt('KOSPI', t.key) || PRICES.kospi.last;
+          if (t.t === 'buy') { h = h || { sh: 0, inv: 0, ku: 0 }; h.sh += t.amt / t.price; h.inv += t.amt; h.ku += t.amt / kk; }
+          else if (h) { me += t.amt - h.inv; ks += h.ku * kk - h.inv; h = null; }
         }
+        if (!h) return [me, ks];
+        const px = pxAt(c, k, period === 'd') || h.inv / h.sh;
+        return [me + h.sh * px - h.inv, ks + h.ku * pxAt('KOSPI', k, period === 'd') - h.inv];
+      });
+    }
+    // What the return is measured against: all money ever invested, or for a shorter period the money at work in it.
+    let base = S.investedEver;
+    if (period !== 'a') {
+      const held = {};
+      base = 0;
+      for (const t of T) {
+        if (t.key < times[0]) { if (t.t === 'buy') held[t.code] = (held[t.code] || 0) + t.amt; else delete held[t.code]; }
+        else if (t.t === 'buy') base += t.amt;
       }
-      if (!ever) return null;
-      let pnl = realized, kp = kReal;
-      const kNow = live ? K.last : closeOn(K, d);
-      for (const code of Object.keys(hold)) {
-        const h = hold[code];
-        const px = (live ? priceOf(code) : closeOn(pr(code), d)) || h.inv / h.sh;
-        pnl += h.sh * px - h.inv; kp += h.ku * kNow - h.inv;
-      }
-      return { d, me: (pnl / ever) * 100, ks: (kp / ever) * 100 };
-    };
-    const start = basis(T[0].at), now = today().replace(/-/g, '').slice(2);
-    const pts = [{ d: start, me: 0, ks: 0 }];
-    for (const d of K.dates || []) if (d > start && d < now) { const q = point(d, false); if (q) pts.push(q); }
-    // The last point is the same figure the rest of the page shows, never a second calculation.
-    const live = P ? { d: now, me: P.my, ks: P.kospi } : point(now, true);
-    if (live) pts.push(live);
-    return pts;
+      base += Object.values(held).reduce((a, v) => a + v, 0);
+      for (const c of codes) { const [m0, k0] = per[c][0]; per[c] = per[c].map(([m, k]) => [m - m0, k - k0]); }
+    }
+    if (!base) return null;
+    const pc = 100 / base;
+    for (const c of codes) per[c] = per[c].map(([m, k]) => [m * pc, k * pc]);
+    const pts = times.map((k, i) => ({ k, me: codes.reduce((a, c) => a + per[c][i][0], 0), ks: codes.reduce((a, c) => a + per[c][i][1], 0) }));
+    // The last point of the full period is the same figure the rest of the page shows, never a second calculation.
+    if (period === 'a') Object.assign(pts[pts.length - 1], { me: P.my, ks: P.kospi });
+    const end = times.length - 1, monthAgo = (PRICES.kospi.dates || []).slice(-22)[0];
+    const parts = codes.map((code) => ({ code, x: per[code][end][0] - per[code][end][1] })).filter((c) => per[c.code].some((v) => v[0] || v[1])).sort((a, b) => b.x - a.x);
+    const buys = T.filter((t) => t.t === 'buy' && t.key >= times[0]).map((t) => ({ code: t.code, i: Math.max(0, upto(times, t.key)) }));
+    return { pts, per, parts, buys, old: dayOf(T[0].key) < +monthAgo, slots: period === 'd' ? 79 : pts.length };
   }
 
-  let RACE = [];
-  const mdOf = (d) => +d.slice(2, 4) + '/' + +d.slice(4, 6);
-  const leadTxt = (lead) => (Math.abs(lead) < 0.05 ? '막상막하' : lead > 0 ? lead.toFixed(1) + '%p 앞섬' : (-lead).toFixed(1) + '%p 뒤짐');
-  function raceHTML(P, picks = '') {
-    const pts = raceSeries(P);
-    RACE = pts;
-    if (!pts.length) return '';
-    const W = 300, H = 120, pad = 10;
-    const vals = pts.flatMap((q) => [q.me, q.ks]).concat(0);
-    let mx = Math.max(...vals), mn = Math.min(...vals);
-    if (mx - mn < 2) { const c = (mx + mn) / 2; mx = c + 1; mn = c - 1; }
-    const X = (i) => (pts.length === 1 ? W : (i / (pts.length - 1)) * W);
-    const Y = (v) => pad + (1 - (v - mn) / (mx - mn)) * (H - pad * 2);
-    const line = (k) => pts.map((q, i) => X(i).toFixed(1) + ',' + Y(q[k]).toFixed(1)).join(' ');
-    const last = pts[pts.length - 1];
-    const lead = last.me - last.ks;
-    const badge = pts.length < 3 && Math.abs(lead) < 0.05 ? '<span class="race-badge even">출발선</span>'
-      : lead >= 0.05 ? `<span class="race-badge win">${lead.toFixed(1)}%p 앞서는 중</span>`
-      : lead <= -0.05 ? `<span class="race-badge lose">${(-lead).toFixed(1)}%p 뒤처지는 중</span>` : '<span class="race-badge even">막상막하</span>';
-    // The gap between the two lines is the story, so it is shaded: red while ahead, blue while behind.
-    const gap = pts.length > 1
-      ? `<polygon points="${line('me')} ${pts.map((q, i) => X(i).toFixed(1) + ',' + Y(q.ks).toFixed(1)).reverse().join(' ')}" fill="${lead >= 0 ? '#CC0000' : '#1F5FD1'}" opacity="0.08"/>` : '';
-    // Day by day: did my picks move better than KOSPI that day?
-    const days = [];
-    for (let k = 1; k < pts.length; k++) days.push((pts[k].me - pts[k - 1].me) - (pts[k].ks - pts[k - 1].ks));
-    const wins = days.filter((d) => d > 0.005).length;
-    let streak = 0;
-    for (let k = days.length - 1; k >= 0 && days[k] > 0.005; k--) streak++;
-    const score = days.length >= 2
-      ? `<div class="brk-h"><b>하루씩 보면</b><span class="num">${days.length}일 중 <em>${wins}일</em> 이겼어요${streak >= 2 ? ` · ${streak}일 연속` : ''}</span></div>
-          <div class="rs-dots" aria-hidden="true">${days.slice(-24).map((d) => `<i class="${d > 0.005 ? 'w' : d < -0.005 ? 'l' : 'e'}"></i>`).join('')}</div>` : '';
-    const best = pts.reduce((a, q) => (q.me - q.ks > a.me - a.ks ? q : a), pts[0]);
-    const peak = pts.length >= 4 && best !== last && best.me - best.ks >= 0.3
-      ? `<div class="race-note num">가장 크게 앞섰던 날은 ${mdOf(best.d)} (${(best.me - best.ks).toFixed(1)}%p)</div>` : '';
-    const scrub = pts.length >= 3;
-    // Round gridlines: 0 plus one step above and below, labelled on the right like a trading chart.
-    const span = mx - mn;
-    const step = [0.5, 1, 2, 5, 10, 20, 50].find((x) => span / x <= 4) || 100;
-    const grid = [];
-    for (let g = Math.ceil(mn / step) * step; g <= mx + 1e-9; g += step) grid.push(+g.toFixed(2));
-    const gl = grid.map((g) => `<line x1="0" x2="${W}" y1="${Y(g).toFixed(1)}" y2="${Y(g).toFixed(1)}" stroke="${g === 0 ? '#AEB4BE' : '#ECEEF2'}" ${g === 0 ? 'stroke-dasharray="2 3"' : ''} vector-effect="non-scaling-stroke"/>`).join('');
-    const gy = grid.map((g) => `<span class="race-y num" style="top:${(Y(g) / H * 100).toFixed(1)}%">${g === 0 ? '0%' : (g > 0 ? '+' : '') + g + '%'}</span>`).join('');
-    const marks = pts.length <= 14 ? pts.slice(0, -1).map((q, i) => `<i class="rmk" style="left:${(X(i) / W * 100).toFixed(1)}%;top:${(Y(q.me) / H * 100).toFixed(1)}%"></i>`).join('') : '';
-    const mid = pts.length >= 5 ? pts[Math.floor((pts.length - 1) / 2)] : null;
-    return `<div class="race">
-      <div class="race-head"><b>나 vs 코스피</b>${badge}</div>
-      <div class="race-plot${pts.length < 3 ? ' short' : ''}"${scrub ? ' data-scrub="1"' : ''}>
-        <div class="race-area">
-          <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-            ${gl}${gap}
-            <polyline points="${line('ks')}" fill="none" stroke="#A3A9B3" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-            <polyline points="${line('me')}" fill="none" stroke="#CC0000" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          </svg>
-          ${marks}
-          <i class="rcur" hidden></i><i class="rpt me" hidden></i><i class="rpt ks" hidden></i>
-          <i class="rdot ks" style="top:${(Y(last.ks) / H * 100).toFixed(1)}%"></i>
-          <i class="rdot me" style="top:${(Y(last.me) / H * 100).toFixed(1)}%"></i>
-        </div>
-        ${gy}
-      </div>
-      <div class="race-x num"><span>${mdOf(pts[0].d)} 첫 매수</span>${mid ? `<span>${mdOf(mid.d)}</span>` : ''}<span>오늘</span></div>
-      <div class="race-read num" data-mn="${mn}" data-mx="${mx}">
-        <div class="rr-day"><b class="rr-d">오늘</b><span class="rr-l">${leadTxt(lead)}</span>${scrub ? '<em class="race-tip">그래프를 눌러 날짜별로 보기</em>' : ''}</div>
-        <div class="race-legend"><span><i class="me"></i>나 <b class="rr-me" style="color:${colorOf(P.my)}">${pct(P.my)}</b></span><span><i class="ks"></i>코스피 (같은 날 샀다면) <b class="rr-ks" style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></span></div>
-      </div>
-      ${score || picks ? `<div class="brks">${score ? `<section class="brk" aria-label="하루씩 보면">${score}${peak}</section>` : ''}${picks ? `<section class="brk" aria-label="종목별로 보면">${picks}</section>` : ''}</div>` : ''}
-    </div>`;
-  }
-  // Touch or drag across the race chart to read any day.
-  function raceScrub(e, end) {
-    const plot = e.target.closest && e.target.closest('.race-plot[data-scrub]');
-    const any = document.querySelector('.race-plot[data-scrub]');
-    if (!any || RACE.length < 3) return;
-    const read = document.querySelector('.race-read');
-    const set = (q, isLast) => {
-      read.querySelector('.rr-d').textContent = isLast ? '오늘' : mdOf(q.d);
-      read.querySelector('.rr-l').textContent = leadTxt(q.me - q.ks);
-      const m = read.querySelector('.rr-me'), k = read.querySelector('.rr-ks');
-      m.textContent = pct(q.me); m.style.color = colorOf(q.me);
-      k.textContent = pct(q.ks); k.style.color = colorOf(q.ks);
-    };
-    const cur = any.querySelector('.rcur'), pm = any.querySelector('.rpt.me'), pk = any.querySelector('.rpt.ks');
-    if (!plot || end) {
-      if (!view.scrubbing) return;
-      view.scrubbing = false;
-      cur.hidden = pm.hidden = pk.hidden = true; any.classList.remove('scrub');
-      set(RACE[RACE.length - 1], true);
+  // KOSPI's own colour: far from the black line and from the red/blue that mean up and down.
+  const KS = '#F08C00';
+  const raceState = { p: 'a', sel: null, more: false };
+  const pp = (v) => Math.abs(v).toFixed(1) + '%p';
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const objOf = (w) => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c <= 11171 && c % 28 ? '을' : '를'); };
+  const nameOf = (code) => (stock(code) || { name: code }).name;
+
+  function raceHTML() { return '<div class="race"></div>'; }
+  function drawRace() {
+    const el = document.querySelector('.race');
+    if (!el) return;
+    const P = portfolio(), st = raceState, d = raceData(P, st.p);
+    if (!d) { el.innerHTML = ''; return; }
+    const pts = d.pts, end = pts[pts.length - 1];
+    // Nothing has moved since the first buy: a flat line says nothing, so wait for the first real price.
+    if (st.p === 'a' && pts.length < 3 && Math.abs(P.my) < 0.05 && Math.abs(P.kospi) < 0.05) {
+      el.innerHTML = '<div class="race-t">나 vs 코스피</div><div class="race-h">이제 막 출발했어요</div>';
       return;
     }
-    const r = plot.querySelector('.race-area').getBoundingClientRect();
-    const i = Math.max(0, Math.min(RACE.length - 1, Math.round(((e.clientX - r.left) / r.width) * (RACE.length - 1))));
-    const q = RACE[i], mn = +read.dataset.mn, mx = +read.dataset.mx;
-    const y = (v) => ((10 + (1 - (v - mn) / (mx - mn)) * 100) / 120) * 100;
-    const x = (i / (RACE.length - 1)) * 100;
-    if (!view.scrubbing) { track('race_scrub'); const tip = read.querySelector('.race-tip'); if (tip) tip.remove(); }
-    view.scrubbing = true; plot.classList.add('scrub');
-    cur.hidden = pm.hidden = pk.hidden = false;
-    cur.style.left = pm.style.left = pk.style.left = x + '%';
-    pm.style.top = y(q.me) + '%'; pk.style.top = y(q.ks) + '%';
-    set(q, i === RACE.length - 1);
+    if (st.sel && !d.parts.some((c) => c.code === st.sel)) st.sel = null;
+    const sel = st.sel && d.per[st.sel] ? st.sel : null;
+    const extra = sel ? pts.map((q, i) => q.me - d.per[sel][i][0] + d.per[sel][i][1]) : null;
+    const now = lastDay() === +today().replace(/-/g, '').slice(2);
+    const tabs = [['d', now ? '오늘' : mdOf(lastDay())], ['w', '1주'], ...(d.old ? [['m', '1개월']] : []), ['a', '전체']].filter((t) => t[0] !== 'd' || (INTRA && INTRA.t5.some((k) => dayOf(k) === lastDay())));
+    const many = d.parts.length > 6 && !st.more;
+    const list = many ? d.parts.slice(0, 3).concat(d.parts.slice(-3)) : d.parts;
+    const mx = Math.max(0.01, ...d.parts.map((c) => Math.abs(c.x)));
+    el.innerHTML = `<div class="race-t">나 vs 코스피</div><div class="race-h" aria-live="off"></div><div class="race-lg num"></div>
+      <svg class="race-svg" tabindex="0" role="img" aria-label="나와 코스피의 수익률 그래프. 좌우 화살표로 시각별로 볼 수 있어요"></svg>
+      <div class="race-tabs" role="group" aria-label="기간">${tabs.map(([k, t]) => `<button type="button" data-race="p" data-v="${k}" aria-pressed="${k === st.p}">${t}</button>`).join('')}</div>
+      ${d.parts.length > 1 ? `<div class="race-sh"><b>격차를 만든 종목</b><span>${sel ? '다시 누르면 돌아가요' : '누르면 뺐을 때를 보여줘요'}</span></div>
+      ${list.map((c) => `<button type="button" class="race-row num" data-race="sel" data-v="${esc(c.code)}" aria-pressed="${c.code === sel}">${logoHTML(stock(c.code) || { code: c.code, name: c.code, sector: '' })}<span class="nm">${esc(nameOf(c.code))}</span><span class="dv" aria-hidden="true"><i style="${c.x >= 0 ? 'left' : 'right'}:50%;width:${(Math.abs(c.x) / mx * 50).toFixed(1)}%;background:${c.x >= 0 ? UP : DOWN}"></i></span><b style="color:${colorOf(c.x)}">${pct(c.x)}p</b></button>`).join('')}
+      ${d.parts.length > 6 ? `<button type="button" class="race-more" data-race="more">${st.more ? '접기' : `나머지 ${d.parts.length - 6}개 보기`}</button>` : ''}` : ''}`;
+    const read = (q, on) => {
+      const g = r1(q.me) - r1(q.ks), h = el.querySelector('.race-h');
+      const val = (v) => `<em style="color:${colorOf(v)}">${pp(v)}</em>`;
+      const when = mdOf(dayOf(q.k)) + (pts.length > 1 && q.k % 10000 === 1530 ? ' 마감' : ' ' + hmOf(q.k));
+      if (on) h.innerHTML = `${when}에는<br>${Math.abs(g) < 0.05 ? '코스피와 비슷했어요' : val(g) + (g > 0 ? ' 앞섰어요' : ' 뒤처졌어요')}`;
+      else if (sel) { const w = end.me - end.ks - d.parts.find((c) => c.code === sel).x; h.innerHTML = `${esc(objOf(nameOf(sel)))} 뺐다면<br>${Math.abs(w) < 0.05 ? '코스피와 비슷해요' : val(w) + (w > 0 ? ' 앞서요' : ' 뒤처져요')}`; }
+      else h.innerHTML = Math.abs(g) < 0.05 ? '코스피와<br>비슷하게 가고 있어요' : `코스피보다<br>${val(g)} ${g > 0 ? '앞서고 있어요' : '뒤처지고 있어요'}`;
+      el.querySelector('.race-lg').innerHTML = `<span><i></i>나 <b style="color:${colorOf(q.me)}">${pct(q.me)}</b></span><span><i class="ks"></i>코스피 <b style="color:${colorOf(q.ks)}">${pct(q.ks)}</b></span>${sel ? '<span><i class="ex"></i>뺐을 때</span>' : ''}`;
+    };
+    read(end, false);
+    raceChart(el.querySelector('.race-svg'), d, extra, sel, read);
   }
-  document.addEventListener('pointerdown', (e) => raceScrub(e));
-  document.addEventListener('pointermove', (e) => { if (view.scrubbing || e.pointerType === 'mouse') raceScrub(e); });
-  document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') raceScrub(e, true); });
-  document.addEventListener('pointercancel', (e) => raceScrub(e, true));
+
+  function raceChart(svg, d, extra, sel, read) {
+    const pts = d.pts, e = pts.length - 1, W = svg.clientWidth || 320, H = 226, R = 52, top = 10, bottom = 48;
+    const pw = W - R, ph = H - top - bottom, n = Math.max(d.slots, pts.length) - 1;
+    const vals = pts.flatMap((q) => [q.me, q.ks]).concat(extra || [], 0);
+    let mx = Math.max(...vals), mn = Math.min(...vals);
+    if (mx - mn < 1) { const c = (mx + mn) / 2; mx = c + 0.5; mn = c - 0.5; }
+    const pad = (mx - mn) * 0.08; mx += pad; mn -= pad;
+    const X = (i) => (i / n) * pw, Y = (v) => top + ((mx - v) / (mx - mn)) * ph;
+    const line = (f) => pts.map((q, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(f(q, i)).toFixed(1)).join('');
+    // Value tags on the axis, nudged apart when the two lines end close together.
+    let ym = Y(pts[e].me), yk = Y(pts[e].ks);
+    if (Math.abs(ym - yk) < 19) { const c = (ym + yk) / 2, s = ym <= yk ? -1 : 1; ym = c + s * 9.5; yk = c - s * 9.5; }
+    const step = [0.5, 1, 2, 5, 10, 20, 50, 100].find((x) => (mx - mn) / x <= 4) || 200;
+    let grid = '';
+    for (let g = Math.ceil(mn / step) * step; g <= mx; g += step) {
+      const y = Y(g);
+      grid += `<line x1="0" x2="${pw}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${Math.abs(g) < 1e-9 ? '#B4BAC4' : '#EDEFF2'}" shape-rendering="crispEdges"/>`;
+      if (Math.min(Math.abs(y - ym), Math.abs(y - yk)) > 16) grid += `<text x="${W}" y="${(y + 4).toFixed(1)}" text-anchor="end">${Math.abs(g) < 1e-9 ? '0' : pct(g)}</text>`;
+    }
+    let days = '';
+    if (d.slots === 79) days = [['09:00', 0, 'start'], ['12:00', 36, 'middle'], ['15:30', 78, 'end']].map(([t, i, a]) => `<text x="${X(i).toFixed(1)}" y="${H - 6}" text-anchor="${a}">${t}</text>`).join('');
+    else {
+      let lx = -99;
+      const marksDays = new Set(pts.map((q) => dayOf(q.k))).size <= 25;
+      const start = pts[0].k % 10000 === 1530 && pts.length > 2 ? 1 : 0;
+      pts.forEach((q, i) => {
+        if (i !== start && (i < start || dayOf(q.k) === dayOf(pts[i - 1].k))) return;
+        const x = X(i === start ? 0 : i - 0.5);
+        if (x && marksDays) days += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${top}" y2="${top + ph}" stroke="#F3F4F6" shape-rendering="crispEdges"/>`;
+        if (x - lx > 40 && x < pw - 14) { days += `<text x="${x.toFixed(1)}" y="${H - 6}">${mdOf(dayOf(q.k))}</text>`; lx = x; }
+      });
+    }
+    // Logos where each stock was bought. The stocks that moved the gap most get the room first.
+    const weight = Object.fromEntries(d.parts.map((c) => [c.code, Math.abs(c.x)]));
+    const seen = new Set(), placed = [];
+    d.buys.filter((b) => { const id = b.code + dayOf(pts[b.i].k); if (seen.has(id) || (sel && b.code !== sel)) return false; seen.add(id); return true; })
+      .sort((a, b) => (weight[b.code] || 0) - (weight[a.code] || 0))
+      .forEach((b) => { for (const o of [0, 19]) { const x = Math.min(pw - 9, Math.max(9, X(b.i) + o)); if (placed.every((q) => Math.abs(q.x - x) >= 19)) { placed.push({ ...b, x }); return; } } });
+    const by = top + ph + 14;
+    const marks = placed.map((b, i) => {
+      const s = stock(b.code) || { name: b.code, sector: '' }, has = LOGOS.has(b.code) || LOGOSX.has(b.code);
+      const face = has ? `<clipPath id="rl${i}"><circle cx="${b.x.toFixed(1)}" cy="${by}" r="8.5"/></clipPath><image href="assets/${LOGOS.has(b.code) ? 'logos' : 'lx'}/${esc(b.code)}.png" x="${(b.x - 8.5).toFixed(1)}" y="${by - 8.5}" width="17" height="17" clip-path="url(#rl${i})"/>`
+        : `<circle cx="${b.x.toFixed(1)}" cy="${by}" r="8.5" fill="${monoColor(s.sector)}"/><text x="${b.x.toFixed(1)}" y="${by + 3.5}" text-anchor="middle" class="mk">${esc([...s.name][0])}</text>`;
+      return `<line x1="${X(b.i).toFixed(1)}" x2="${X(b.i).toFixed(1)}" y1="${Y(pts[b.i].me).toFixed(1)}" y2="${by - 10}" stroke="#C3C8D0" stroke-dasharray="2 2"/>${face}`;
+    }).join('');
+    const ks = line((q) => q.ks).replace('M', 'L');
+    const area = line((q) => q.me) + pts.map((q, i) => 'L' + X(i).toFixed(1) + ' ' + Y(q.ks).toFixed(1)).reverse().join('') + 'Z';
+    const tag = (y, fill, v, cls = '') => `<rect x="${pw + 3}" y="${(y - 9).toFixed(1)}" width="${R - 3}" height="18" rx="3" fill="${fill}"/><text x="${pw + 3 + (R - 3) / 2}" y="${(y + 4).toFixed(1)}" text-anchor="middle" class="tag${cls}">${pct(v)}</text>`;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('height', H);
+    svg.innerHTML = `<defs><clipPath id="rcu"><path d="M0 -50${ks}L${X(e).toFixed(1)} -50Z"/></clipPath><clipPath id="rcd"><path d="M0 ${H + 50}${ks}L${X(e).toFixed(1)} ${H + 50}Z"/></clipPath></defs>
+      ${days}${grid}
+      <path d="${area}" fill="${UP}" opacity=".1" clip-path="url(#rcu)"/><path d="${area}" fill="${DOWN}" opacity=".12" clip-path="url(#rcd)"/>
+      <path d="${line((q) => q.ks)}" fill="none" stroke="${KS}" stroke-width="1.75" stroke-linejoin="round"/>${marks}
+      ${extra ? `<path d="${line((q, i) => extra[i])}" fill="none" stroke="#191C22" stroke-width="1.25" stroke-dasharray="4 3"/>` : ''}
+      <path d="${line((q) => q.me)}" fill="none" stroke="#191C22" stroke-width="1.75" stroke-linejoin="round" opacity="${extra ? 0.35 : 1}"/>
+      ${tag(yk, KS, pts[e].ks, ' dark')}${tag(ym, '#191C22', pts[e].me)}
+      <g visibility="hidden"><line y1="${top}" y2="${top + ph}" stroke="#191C22"/><circle r="4" fill="${KS}" stroke="#fff" stroke-width="1.5"/><circle r="4" fill="#191C22" stroke="#fff" stroke-width="1.5"/></g>`;
+    // Touch, drag or arrow keys read any moment.
+    const cur = svg.lastElementChild, [bar, dk, dm] = cur.children;
+    let at = e, used = false;
+    const show = (i) => {
+      at = Math.max(0, Math.min(e, i));
+      const x = X(at), q = pts[at];
+      if (!used) { used = true; track('race_scrub'); }
+      cur.setAttribute('visibility', 'visible');
+      bar.setAttribute('x1', x); bar.setAttribute('x2', x);
+      dk.setAttribute('cx', x); dk.setAttribute('cy', Y(q.ks)); dm.setAttribute('cx', x); dm.setAttribute('cy', Y(q.me));
+      read(q, true);
+    };
+    const off = () => { at = e; cur.setAttribute('visibility', 'hidden'); read(pts[e], false); };
+    const move = (ev) => { const r = svg.getBoundingClientRect(); show(Math.round(((ev.clientX - r.left) / (r.width * pw / W)) * n)); };
+    svg.onpointerdown = move;
+    svg.onpointermove = (ev) => { if (ev.pointerType === 'mouse' || ev.buttons) move(ev); };
+    svg.onpointerleave = svg.onpointercancel = svg.onblur = off;
+    svg.onpointerup = (ev) => { if (ev.pointerType !== 'mouse') off(); };
+    svg.onkeydown = (ev) => { const s = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (s) { ev.preventDefault(); show(at + s); } };
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-race]');
+    if (!b) return;
+    const act = b.dataset.race, v = b.dataset.v;
+    if (act === 'p') { raceState.p = v; track('race_period', { p: v }); }
+    else if (act === 'more') raceState.more = !raceState.more;
+    else { raceState.sel = raceState.sel === v ? null : v; if (raceState.sel) track('race_without', { code: v }); }
+    drawRace();
+    const again = [...document.querySelectorAll('[data-race="' + act + '"]')].find((x) => x.dataset.v === v);
+    if (again) again.focus({ preventScroll: true });
+  });
+  window.addEventListener('resize', drawRace);
 
   // ---------- UI pieces ----------
   const COIN = '<svg class="coin" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE27A"/><stop offset=".55" stop-color="#F5B700"/><stop offset="1" stop-color="#C98A00"/></linearGradient></defs><circle cx="12" cy="12" r="11" fill="url(#cg)" stroke="#A86F00" stroke-width="1"/><circle cx="12" cy="12" r="7.8" fill="none" stroke="#FFF3B8" stroke-width="1.2" opacity=".9"/><text x="12" y="16" text-anchor="middle" font-size="10.5" font-weight="900" fill="#8A5A00" font-family="inherit">₩</text></svg>';
@@ -746,7 +860,8 @@
     const longPx = priceTxt(p.last).length >= 10;
     const price = `<div class="sprice num${longPx ? ' long' : ''}"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${longPx ? String(badge).replace('내 스타일 · ', '') : badge}</span></div>`;
     const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
-    const about = s.about ? `<div class="about"><b>${s.style === 'etf' || /펀드/.test(s.what || '') ? '어떤 상품' : '어떤 회사'}</b><p>${esc(s.about)}</p></div>` : '';
+    const nw0 = ((FUND[s.code] || {}).news || [])[0];
+    const about = (s.about ? `<p class="lead2">${esc(s.about)}</p>` : '') + (nw0 ? `<div class="now"><b>요즘 뉴스</b><span>${esc(nw0.t)}</span><em class="num">${esc(newsDate(nw0.d))}</em></div>` : '');
     const take = SKIN === 'c'
         ? `<div class="duo"><div class="du good"><b>좋은 점</b><span>${good}</span></div><div class="du risk"><b>조심할 점</b><span>${risk}</span></div></div>`
         : `<div class="take"><div class="tk good"><b>좋은 점</b><span>${good}</span></div><div class="tk risk"><b>조심할 점</b><span>${risk}</span></div></div>`;
@@ -773,6 +888,7 @@
       <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>픽</button>
       <button type="button" data-act="tab" data-v="search"${cur('search')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>검색</button>
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
+      <button type="button" data-act="tab" data-v="me"${cur('me')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.200 1.900 7 5.500"/></svg>내 프로필</button>
     </nav>`;
   }
 
@@ -784,7 +900,7 @@
       head = `<div class="deck-head hold"><div class="hh"><em>내 보유종목</em><b class="num">${at}<i>/${S.holdTotal}</i></b><span>팔지, 들고 갈지 정해요</span></div><button type="button" class="chip-btn" data-act="skipHolds">건너뛰기</button></div>
         <div class="hprog" aria-hidden="true">${Array.from({ length: Math.min(S.holdTotal, 12) }, (_, i) => `<i class="${i < Math.round(at * Math.min(S.holdTotal, 12) / S.holdTotal) ? 'on' : ''}"></i>`).join('')}</div>`;
     } else {
-      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">한 번에 ${man(CFG.buyAmount)}씩 사요</span></div>`;
+      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">매수를 꾹 누르면 더 많이 사요</span></div>`;
     }
     let stage;
     if (cur) {
@@ -801,8 +917,9 @@
         <div class="btns"><button type="button" class="btn" data-act="more">카드 ${CFG.cardsPerRound}장 더 보기</button><button type="button" class="btn ghost" data-act="tab" data-v="port">내 포트폴리오 보기</button></div></div>`;
     }
     const actions = cur
-      ? `<div class="actions">
+      ? `<div class="actions${!cur.hold && S.holdings[cur.s.code] ? ' three' : ''}">
           <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}"><svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>${cur.hold ? '보류' : '패스'}</span></button>
+          ${!cur.hold && S.holdings[cur.s.code] ? '<button type="button" class="act have" data-act="sellCur" aria-label="가진 만큼 전부 팔기"><span>매도</span></button>' : ''}
           <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${!cur.hold && S.cash < CFG.buyAmount ? '' : '<svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>'}<span>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</span></button>
         </div>`
       : '<div style="height:12px"></div>';
@@ -885,7 +1002,7 @@
     return `<div class="scroll search">
       <label class="sbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="종목 이름이나 코드로 찾기" aria-label="종목 검색" value="${esc(view.q || '')}"></label>
       <div id="sres" class="sres">${UNI.length || STOCKS.length ? searchResults() : '<div class="empty">종목을 불러오는 중이에요…</div>'}</div>
-      <p class="small">한 번에 ${man(CFG.buyAmount)}씩 사고, 팔 때는 가진 만큼 전부 팔아요. 가상머니로 하는 모의투자예요.</p>
+      <p class="small">한 번에 ${man(CFG.buyAmount)}씩 사고, 매수를 꾹 누르면 3만원, 5만원까지 사요. 팔 때는 가진 만큼 전부 팔아요. 가상머니로 하는 모의투자예요.</p>
     </div>`;
   }
 
@@ -902,15 +1019,6 @@
     const rows = P.rows.length
       ? P.rows.map((r, i) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${multi ? `<i class="hkey" style="background:${PIEC[i] || '#C5CAD3'}" aria-hidden="true"></i>` : ''}${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">${multi ? '비중 ' + ((r.value / P.value) * 100).toFixed(0) + '% · ' + man(r.invested) + ' 매수' : '산 금액 ' + won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div>${r.kret === null || fresh ? '' : `<div class="vk ${r.ret - r.kret > 0.05 ? 'w' : r.ret - r.kret < -0.05 ? 'l' : ''}">코스피 대비 ${(r.ret - r.kret >= 0 ? '+' : '') + (r.ret - r.kret).toFixed(1)}%p</div>`}</div></button>`).join('')
       : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘기거나 검색에서 골라 사보세요.</div>';
-    const cmp = fresh ? [] : P.rows.filter((r) => r.kret !== null);
-    const beat = cmp.filter((r) => r.ret - r.kret > 0.05).length;
-    const top = cmp.slice().sort((a, b) => (b.ret - b.kret) - (a.ret - a.kret));
-    const dOf = (r) => r.ret - r.kret, sg = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + '%p';
-    const lastP = top[top.length - 1];
-    const picks = cmp.length >= 2
-      ? `<div class="brk-h"><b>종목별로 보면</b><span class="num">${cmp.length}개 중 <em>${beat}개</em>가 코스피를 이겨요</span></div>
-          <div class="pk-bar" aria-hidden="true"><i style="flex:${beat}"></i><em style="flex:${cmp.length - beat}"></em></div>
-          <div class="pk-two num"><div><span>가장 앞선 종목</span><b>${esc(top[0].name)}</b><em class="${dOf(top[0]) >= 0 ? 'w' : 'l'}">${sg(dOf(top[0]))}</em></div><div><span>${dOf(lastP) < -0.05 ? '가장 뒤처진 종목' : '가장 덜 앞선 종목'}</span><b>${esc(lastP.name)}</b><em class="${dOf(lastP) >= 0 ? 'w' : 'l'}">${sg(dOf(lastP))}</em></div></div>` : '';
     const survey = '';
     let donut = '';
     if (P.rows.length >= 2 && P.value > 0) {
@@ -938,12 +1046,42 @@
           </dl>
         </div>
         <div class="sep"></div>
-        ${S.investedEver ? raceHTML(P, picks) : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
+        ${S.investedEver ? raceHTML() : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
         ${!S.investedEver || fresh ? `<div class="vsline">${vs}</div>` : ''}
       </section>
       <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
       ${P.rows.length ? `<section class="panel hold" aria-label="보유 종목">${donut}<div class="hlist">${rows}</div><div class="mix-f num">가상머니 ${won(S.cash)} 포함 총자산 <b>${won(P.total)}</b></div></section>` : rows}
-      <div class="sec-title"><b>내 기록</b><span class="num">${streak() > 1 ? streak() + '일 연속 · ' : ''}${S.visitDays.length}일 접속 · 스와이프 ${S.swipes}번</span></div>
+      <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
+    </div>`;
+  }
+
+  // ---------- profile ----------
+  function profileTab() {
+    const inc = INCOMES.find((x) => x.id === S.income);
+    const days = S.signupDate ? Math.max(1, Math.round((Date.parse(today()) - Date.parse(S.signupDate)) / 86400000) + 1) : 1;
+    const buys = S.trades.filter((t) => t.t === 'buy').length, sells = S.trades.filter((t) => t.t !== 'buy').length;
+    const P = portfolio();
+    const styleBox = S.trial
+      ? `<p class="pf-p">아직 스타일을 고르지 않았어요. 고르면 그 스타일 종목이 더 많이 나와요.</p><button type="button" class="btn" data-act="askGo">내 스타일 고르기</button>`
+      : `<div class="pf-styles">${STYLES.map((x) => `<button type="button" class="pf-style" data-act="pstyle" data-v="${x.id}" aria-pressed="${S.styles.includes(x.id)}"><b>${x.name}</b><span>${x.desc}</span></button>`).join('')}</div><p class="small">여러 개 골라도 돼요. 다음 카드 묶음부터 반영돼요.</p>`;
+    const moneyBox = S.trial ? '' : `<section class="panel pf" aria-label="하루 가상머니">
+        <div class="pf-row"><div><div class="label">하루 가상머니</div><b class="pf-big num">${man(daily())}</b></div><button type="button" class="chip-btn" data-act="pincome">${view.pincome ? '닫기' : '바꾸기'}</button></div>
+        <p class="pf-p">${inc ? esc(inc.label.replace(' · ', ', ')) + ' 기준이에요. ' : ''}접속한 날마다 들어오고, 안 쓴 돈은 계속 쌓여요.</p>
+        ${view.pincome ? `<div class="pf-inc" role="radiogroup" aria-label="한 달 소득">${INCOMES.map((x) => `<button type="button" role="radio" data-act="pincomeSet" data-v="${x.id}" aria-checked="${S.income === x.id}"><span>${esc(x.label.replace(' · ', ', '))}</span><b class="num">하루 ${man(x.daily)}</b></button>`).join('')}</div><p class="small">소득 정보는 지급액 계산에만 써요. 바꾸면 내일 들어오는 돈부터 달라져요.</p>` : ''}
+      </section>`;
+    return `<div class="scroll profile">
+      <section class="panel pf pf-top" aria-label="내 프로필">
+        <div class="pf-id">${logo(44)}<div><b>Jupick ${days}일째</b><span class="num">총자산 ${won(P.total)}${S.investedEver ? ' · 수익률 ' + pct(P.my) : ''}</span></div></div>
+        <dl class="pf-stats num">
+          <div><dt>연속 접속</dt><dd>${streak()}일</dd></div>
+          <div><dt>넘긴 카드</dt><dd>${S.swipes}장</dd></div>
+          <div><dt>매수</dt><dd>${buys}번</dd></div>
+          <div><dt>매도</dt><dd>${sells}번</dd></div>
+        </dl>
+      </section>
+      <div class="sec-title"><b>내 투자 스타일</b></div>
+      <section class="panel pf" aria-label="내 투자 스타일">${styleBox}</section>
+      ${moneyBox}
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
@@ -1035,7 +1173,7 @@
       <div class="rp-verdict ${gap > 0.05 ? 'win' : gap < -0.05 ? 'lose' : ''}">${verdict}</div>
       <div class="rp-vs num"><div><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div><div><span>코스피</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div><div><span>보유</span><b>${P.rows.length}종목</b></div></div>
       ${rows.length > 1 && best.ret - worst.ret >= 0.05 ? `<div class="rp-list">${line('제일 잘한 선택', best)}${line('제일 아쉬운 선택', worst)}</div>` : rows.length === 1 ? `<div class="rp-list">${line('내 종목', best)}</div>` : ''}
-      <p class="lead" style="font-size:14px">오늘 가상머니 <b>${man(daily())}</b>이 들어왔어요. 포트폴리오를 보고, 카드 탭에서 팔지 들고 갈지 정해요.</p>
+      <p class="lead" style="font-size:14px">오늘 가상머니 <b>${man(daily())}</b>이 들어왔어요. 포트폴리오를 보고, 픽 탭에서 팔지 들고 갈지 정해요.</p>
       <button type="button" class="btn" data-act="closeReport">내 포트폴리오 보기</button>
     </div></div>`;
   }
@@ -1062,7 +1200,7 @@
       ${view.sheetTab === 'news' ? (newsHTML(code, true) || '<div class="empty">최근에 이 종목 이름이 들어간 기사를 찾지 못했어요.</div>') : `${kpisHTML(code)}
       ${hasHist ? statsHTML(code) + insightHTML(p) : ''}
       ${s.good ? prosHTML(s) : ''}`}
-      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}씩 사요</p>
+      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}, 꾹 누르면 5만원까지 사요</p>
       <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
   }
@@ -1114,11 +1252,12 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
     bindCard();
+    drawRace();
   }
 
   function toast(msg, o = {}) {
@@ -1148,7 +1287,7 @@
     const steps = [
       hide('.crowd'), plotH(120), hide('.more'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
       hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
-      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'), hide('.tk.risk'), hide('.range, .ranges'),
+      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'), hide('.tk.risk'), hide('.range, .ranges'), hide('.now'),
     ];
     for (const step of steps) { if (!over()) break; step(); }
     if (plot && !over()) {
@@ -1272,6 +1411,13 @@
       track('start'); track('try');
       startDay(); S.trialDaily = daily(); save(); render(); return;
     }
+    if (a === 'pstyle') {
+      const next = S.styles.includes(v) ? S.styles.filter((x) => x !== v) : S.styles.concat(v);
+      if (!next.length) { toast('스타일은 하나 이상 골라주세요'); return; }
+      S.styles = next; save(); track('profile', { what: 'style', styles: next.join(',') }); render(); return;
+    }
+    if (a === 'pincome') { view.pincome = !view.pincome; render(); return; }
+    if (a === 'pincomeSet') { S.income = v; view.pincome = false; save(); track('profile', { what: 'daily' }); render(); toast('내일부터 하루 ' + man(daily()) + '이 들어와요'); return; }
     if (a === 'skin') { SKIN = v || ''; try { localStorage.setItem('jupick.skin2', SKIN); } catch {} view.flipped = false; render(); return; }
     if (a === 'askLater') { view.ask = false; render(); return; }
     if (a === 'askGo') { view.ask = false; S.screen = 'income'; clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; save(); render(); return; }
@@ -1291,6 +1437,7 @@
       startDay(); render(); return;
     }
     if (a === 'tab') { S.tab = v; save(); clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; render(); return; }
+    if (a === 'sellCur') { const c = current(); if (c && !c.hold) trade(c.s.code, 'sell'); return; }
     if (a === 'left' || a === 'right') {
       const el = document.getElementById('card');
       if (el) fly(el, a, el.offsetWidth); else act(a);
@@ -1404,12 +1551,14 @@
       STOCKS = st; PRICES = px;
       fetch('data/universe.json' + bust).then((r) => r.json()).then((u) => {
         setUniverse(u);
-        const held = Object.keys(S.holdings).filter((c) => !inPool(c));
+        // Sold stocks too: the me vs KOSPI chart replays every trade.
+        const held = [...new Set(Object.keys(S.holdings).concat(S.trades.map((t) => t.code)))].filter((c) => !inPool(c));
         render();
-        if (held.length) Promise.all(held.map(loadHist)).then(render);
+        if (held.length) Promise.all(held.map(loadHist).concat(held.map(loadIntra))).then(render);
       }).catch(() => {});
       fetch('data/newsx.json' + bust).then((r) => r.json()).then((j) => { const x = (j && j.stocks) || {}; for (const c in x) if (!FUND[c]) FUND[c] = x[c]; NEWSX = x; render(); }).catch(() => {});
       fetch('data/profiles.json' + bust).then((r) => r.json()).then((j) => { PROFILES = (j && j.profiles) || {}; UNI.forEach((u) => { u.s = null; }); render(); }).catch(() => {});
+      fetch('data/intra.json' + bust).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.s && j.t30) { INTRA = j; drawRace(); } }).catch(() => {});
       fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); LOGOSX = new Set((l && l.x) || []); render(); }).catch(() => {});
       fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = Object.assign({}, NEWSX, (f && f.stocks) || {}); render(); }).catch(() => {});
     } catch (err) {
