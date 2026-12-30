@@ -366,7 +366,7 @@
   }
   function chargeEnd(keep) {
     charge.timers.forEach(clearTimeout); charge.timers = [];
-    if (charge.el) { charge.el.classList.remove('charging', 'c3', 'c5'); const sp = charge.el.querySelector('span'); if (sp && charge.label) sp.textContent = charge.label; }
+    if (charge.el) { charge.el.classList.remove('charging', 'c3', 'c5', 'bump'); const bd = charge.el.querySelector('.xn'); if (bd) bd.remove(); const sp = charge.el.querySelector('span'); if (sp && charge.label) sp.textContent = charge.label; }
     charge.el = null;
     if (!keep) charge.amt = 0;
   }
@@ -380,8 +380,10 @@
       const a = CFG.buyAmount * m;
       if (S.cash < a || charge.el !== el) return;
       charge.amt = a; sp.textContent = man(a) + ' 매수';
-      el.classList.add('c' + m);
-      if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
+      el.classList.remove('bump'); void el.offsetWidth; el.classList.add('c' + m, 'bump');
+      let bd = el.querySelector('.xn'); if (!bd) { bd = document.createElement('i'); bd.className = 'xn num'; el.appendChild(bd); }
+      bd.textContent = '×' + m;
+      if (navigator.vibrate) try { navigator.vibrate(m >= 5 ? [25, 50, 35] : 25); } catch {}
     }, 450 + i * 600)));
   }
   document.addEventListener('pointerdown', (e) => { charge.amt = 0; const el = e.target.closest && e.target.closest('.act.go:not(.sell):not([data-short])'); if (el) chargeStart(el); }, true);
