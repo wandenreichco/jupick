@@ -323,7 +323,7 @@
     } else {
       S.pos++;
       S.seen[s.code] = 1;
-      const amt = CFG.buyAmount;
+      const amt = takeAmt();
       if (dir === 'right') {
         if (S.cash < amt) {
           toast('오늘 쓸 가상머니를 다 썼어요. 내일 ' + man(daily()) + '이 또 들어와요');
@@ -356,6 +356,40 @@
   }
 
   // Buy or sell from search or the portfolio: same fill rules as a swipe, without touching the deck.
+  // hold the buy button to buy more: 1만 -> 3만 -> 5만, bought on release
+  const CHARGE = [1, 3, 5];
+  let charge = { amt: 0, el: null, timers: [] };
+  function takeAmt() {
+    let a = charge.amt || CFG.buyAmount; charge.amt = 0;
+    while (a > CFG.buyAmount && S.cash < a) a -= CFG.buyAmount * 2;
+    return Math.max(a, CFG.buyAmount);
+  }
+  function chargeEnd(keep) {
+    charge.timers.forEach(clearTimeout); charge.timers = [];
+    if (charge.el) { charge.el.classList.remove('charging', 'c3', 'c5'); const sp = charge.el.querySelector('span'); if (sp && charge.label) sp.textContent = charge.label; }
+    charge.el = null;
+    if (!keep) charge.amt = 0;
+  }
+  function chargeStart(el) {
+    chargeEnd(false);
+    if (S.cash < CFG.buyAmount * 3) return;
+    const sp = el.querySelector('span') || el;
+    charge.el = el; charge.label = sp.textContent; charge.amt = 0;
+    el.classList.add('charging');
+    CHARGE.slice(1).forEach((m, i) => charge.timers.push(setTimeout(() => {
+      const a = CFG.buyAmount * m;
+      if (S.cash < a || charge.el !== el) return;
+      charge.amt = a; sp.textContent = man(a) + ' 매수';
+      el.classList.add('c' + m);
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
+    }, 450 + i * 600)));
+  }
+  document.addEventListener('pointerdown', (e) => { charge.amt = 0; const el = e.target.closest && e.target.closest('.act.go:not(.sell):not([data-short])'); if (el) chargeStart(el); }, true);
+  document.addEventListener('pointerup', () => { if (charge.el) chargeEnd(true); });
+  document.addEventListener('pointercancel', () => chargeEnd(false));
+  document.addEventListener('pointerout', (e) => { if (charge.el && e.target === charge.el && !charge.el.contains(e.relatedTarget)) chargeEnd(false); });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.act')) e.preventDefault(); });
+
   function trade(code, side) {
     const s = stock(code), price = priceOf(code), k = kospiNow();
     if (!s || !price) return;
@@ -363,7 +397,7 @@
     const d = today();
     if (!S.day || S.day.date !== d) S.day = { date: d, buy: 0, pass: 0, bought: [] };
     if (side === 'buy') {
-      const amt = CFG.buyAmount;
+      const amt = takeAmt();
       if (S.cash < amt) { toast('가상머니가 모자라요. 내일 ' + man(daily()) + '이 또 들어와요'); track('trade', { code, dir: 'buy_fail' }); return; }
       const h = S.holdings[code] || { invested: 0, shares: 0, kUnits: 0, since: Date.now() };
       h.invested += amt; h.shares += amt / price; h.kUnits += k ? amt / k : 0;
@@ -866,7 +900,7 @@
       head = `<div class="deck-head hold"><div class="hh"><em>내 보유종목</em><b class="num">${at}<i>/${S.holdTotal}</i></b><span>팔지, 들고 갈지 정해요</span></div><button type="button" class="chip-btn" data-act="skipHolds">건너뛰기</button></div>
         <div class="hprog" aria-hidden="true">${Array.from({ length: Math.min(S.holdTotal, 12) }, (_, i) => `<i class="${i < Math.round(at * Math.min(S.holdTotal, 12) / S.holdTotal) ? 'on' : ''}"></i>`).join('')}</div>`;
     } else {
-      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">한 번에 ${man(CFG.buyAmount)}씩 사요</span></div>`;
+      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">매수를 꾹 누르면 더 많이 사요</span></div>`;
     }
     let stage;
     if (cur) {
@@ -883,8 +917,9 @@
         <div class="btns"><button type="button" class="btn" data-act="more">카드 ${CFG.cardsPerRound}장 더 보기</button><button type="button" class="btn ghost" data-act="tab" data-v="port">내 포트폴리오 보기</button></div></div>`;
     }
     const actions = cur
-      ? `<div class="actions">
+      ? `<div class="actions${!cur.hold && S.holdings[cur.s.code] ? ' three' : ''}">
           <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}"><svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>${cur.hold ? '보류' : '패스'}</span></button>
+          ${!cur.hold && S.holdings[cur.s.code] ? '<button type="button" class="act have" data-act="sellCur" aria-label="가진 만큼 전부 팔기"><span>매도</span></button>' : ''}
           <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${!cur.hold && S.cash < CFG.buyAmount ? '' : '<svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>'}<span>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</span></button>
         </div>`
       : '<div style="height:12px"></div>';
@@ -967,7 +1002,7 @@
     return `<div class="scroll search">
       <label class="sbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="종목 이름이나 코드로 찾기" aria-label="종목 검색" value="${esc(view.q || '')}"></label>
       <div id="sres" class="sres">${UNI.length || STOCKS.length ? searchResults() : '<div class="empty">종목을 불러오는 중이에요…</div>'}</div>
-      <p class="small">한 번에 ${man(CFG.buyAmount)}씩 사고, 팔 때는 가진 만큼 전부 팔아요. 가상머니로 하는 모의투자예요.</p>
+      <p class="small">한 번에 ${man(CFG.buyAmount)}씩 사고, 매수를 꾹 누르면 3만원, 5만원까지 사요. 팔 때는 가진 만큼 전부 팔아요. 가상머니로 하는 모의투자예요.</p>
     </div>`;
   }
 
@@ -1164,7 +1199,7 @@
       ${view.sheetTab === 'news' ? (newsHTML(code, true) || '<div class="empty">최근에 이 종목 이름이 들어간 기사를 찾지 못했어요.</div>') : `${kpisHTML(code)}
       ${hasHist ? statsHTML(code) + insightHTML(p) : ''}
       ${s.good ? prosHTML(s) : ''}`}
-      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}씩 사요</p>
+      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}, 꾹 누르면 5만원까지 사요</p>
       <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
   }
@@ -1401,6 +1436,7 @@
       startDay(); render(); return;
     }
     if (a === 'tab') { S.tab = v; save(); clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; render(); return; }
+    if (a === 'sellCur') { const c = current(); if (c && !c.hold) trade(c.s.code, 'sell'); return; }
     if (a === 'left' || a === 'right') {
       const el = document.getElementById('card');
       if (el) fly(el, a, el.offsetWidth); else act(a);

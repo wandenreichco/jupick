@@ -974,3 +974,17 @@ nav.tabs button { font-size: 11px; letter-spacing: -0.01em; white-space: nowrap;
 .skin .sprice .p { font-size: 22px; }
 .cband:has(~ .lead2) .cwhat { display: none; }
 @media (max-height: 700px), (max-width: 345px) { .skin .lead2 { font-size: 14px; margin-left: 16px; margin-right: 16px; } .skin .now { margin-left: 16px; margin-right: 16px; } .skin-d .sprice { padding-top: 8px; } .skin .sprice .p { font-size: 20px; } }
+
+/* hold the buy button to buy more */
+.act { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.act.go { position: relative; overflow: hidden; }
+.act.go > * { position: relative; }
+.act.go::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.22); transform: scaleX(0); transform-origin: left; pointer-events: none; }
+.act.go.charging::after { transform: scaleX(1); transition: transform 1.05s linear; }
+.act.go.charging { transform: scale(0.97); }
+.act.go.c3 { box-shadow: 0 0 0 3px rgba(204,0,0,.25), 0 6px 16px rgba(204,0,0,.22); }
+.act.go.c5 { box-shadow: 0 0 0 5px rgba(204,0,0,.3), 0 6px 16px rgba(204,0,0,.22); }
+@media (prefers-reduced-motion: reduce) { .act.go.charging::after { transition: none; } }
+.actions.three { grid-template-columns: 1fr 0.8fr 1fr; gap: 8px; }
+.actions .act.have { border: 1.5px solid #1F4FB5; background: #fff; color: #1F4FB5; }
+.actions.three .act { font-size: 16px; gap: 6px; }
