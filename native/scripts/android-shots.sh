@@ -11,7 +11,7 @@ sleep 12
 adb shell input tap 330 1360; sleep 2
 adb exec-out screencap -p > shots/android-1-start.png
 # Positions on the 1080x2400 screen of the pixel_6 profile.
-adb shell input tap 540 2190; sleep 4   # start button
+adb shell input tap 540 2190; sleep 5   # start button
 adb exec-out screencap -p > shots/android-2-card.png
 # Hold the buy button: the amount should fill up and no copy/share menu may appear.
 adb shell input swipe 750 2060 750 2060 3000 & sleep 2
