@@ -988,3 +988,10 @@ nav.tabs button { font-size: 11px; letter-spacing: -0.01em; white-space: nowrap;
 .actions.three { grid-template-columns: 1fr 0.8fr 1fr; gap: 8px; }
 .actions .act.have { border: 1.5px solid #1F4FB5; background: #fff; color: #1F4FB5; }
 .actions.three .act { font-size: 16px; gap: 6px; }
+.pf-asset { border-top: 1px solid rgba(17,24,39,.08); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.pf-bar { height: 8px; border-radius: 4px; background: var(--red); overflow: hidden; margin-top: 4px; }
+.pf-bar i { display: block; height: 100%; background: #F2B824; border-right: 2px solid #fff; }
+.pf-split { margin: 2px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pf-split dt { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.pf-split dd { margin: 2px 0 0; font-size: 16px; font-weight: 800; }
+.pf-split .d { width: 8px; height: 8px; border-radius: 2px; background: #F2B824; } .pf-split .d.s { background: var(--red); }

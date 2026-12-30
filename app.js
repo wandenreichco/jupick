@@ -1079,7 +1079,11 @@
       </section>`;
     return `<div class="scroll profile">
       <section class="panel pf pf-top" aria-label="내 프로필">
-        <div class="pf-id">${logo(44)}<div><b>Jupick ${days}일째</b><span class="num">총자산 ${won(P.total)}${S.investedEver ? ' · 수익률 ' + pct(P.my) : ''}</span></div></div>
+        <div class="pf-id">${logo(44)}<div><b>Jupick ${days}일째</b><span class="num">${S.investedEver ? '수익률 ' + pct(P.my) : '아직 산 종목이 없어요'}</span></div></div>
+        <div class="pf-asset"><div class="label">내 자산</div><b class="pf-big num">${won(P.total)}</b>
+          <div class="pf-bar" aria-hidden="true"><i style="width:${P.total ? Math.round((S.cash / P.total) * 100) : 100}%"></i></div>
+          <dl class="pf-split num"><div><dt><i class="d c"></i>현금</dt><dd>${won(S.cash)}</dd></div><div><dt><i class="d s"></i>주식</dt><dd>${won(P.total - S.cash)}</dd></div></dl>
+        </div>
         <dl class="pf-stats num">
           <div><dt>연속 접속</dt><dd>${streak()}일</dd></div>
           <div><dt>넘긴 카드</dt><dd>${S.swipes}장</dd></div>
