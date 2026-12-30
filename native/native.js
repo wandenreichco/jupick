@@ -33,7 +33,12 @@ const define = (name, value) => { try { Object.defineProperty(navigator, name, {
 // Only on a phone: in a browser these plugins call navigator.share/vibrate themselves and would loop.
 if (Capacitor.isNativePlatform()) {
   define('share', (d) => Share.share({ title: d.title, text: d.text, url: SITE }));
-  define('vibrate', () => { Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}); return true; });
+  // iPhones have no web vibration at all, so every buzz app.js asks for becomes a native tap: longer ask, firmer tap.
+  define('vibrate', (p) => {
+    const ms = Math.max(0, ...[].concat(p || 0));
+    if (ms) Haptics.impact({ style: ms > 25 ? ImpactStyle.Heavy : ms > 12 ? ImpactStyle.Medium : ImpactStyle.Light }).catch(() => {});
+    return true;
+  });
 }
 
 // The system may clear web storage when the phone runs low on space, so keep a copy in app storage.
