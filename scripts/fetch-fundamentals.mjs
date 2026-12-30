@@ -56,14 +56,20 @@ for (const s of stocks) {
     metrics.marketCap = etf.marketValue || null;
   }
   for (const k of Object.keys(metrics)) if (metrics[k] == null) delete metrics[k];
-  const nw = await getJSON(`https://m.stock.naver.com/api/news/stock/${s.code}?pageSize=20&page=1`);
+  // Three pages of the feed, so that about ten headlines survive the name filter below.
   const items = [];
-  for (const g of Array.isArray(nw) ? nw : []) for (const n of g.items || []) items.push(n);
+  for (let pg = 1; pg <= 3; pg++) {
+    const nw = await getJSON(`https://m.stock.naver.com/api/news/stock/${s.code}?pageSize=20&page=${pg}`);
+    const before = items.length;
+    for (const g of Array.isArray(nw) ? nw : []) for (const n of g.items || []) items.push(n);
+    if (items.length === before) break;
+    await sleep(120);
+  }
   // Naver's per-stock feed is loose: keep only headlines that actually name the stock.
   const names = (s.alias && s.alias.length ? s.alias : [s.name]).map((n) => n.toLowerCase());
   const hit = (n) => { const tt = dec(n.titleFull || n.title).toLowerCase(); return names.some((nm) => (nm === 'kt' || nm === '기아' ? new RegExp('(^|[^a-z가-힣&])' + nm + '([^a-z&]|$)').test(tt) : tt.includes(nm))); };
   const seen = new Set();
-  const news = items.filter(hit).filter((n) => { const k = dec(n.titleFull || n.title).slice(0, 14); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3).map((n) => ({ t: dec(n.titleFull || n.title), o: n.officeName, d: String(n.datetime || '').slice(0, 8), u: n.officeId && n.articleId ? `https://n.news.naver.com/mnews/article/${n.officeId}/${n.articleId}` : null }));
+  const news = items.filter(hit).filter((n) => { const k = dec(n.titleFull || n.title).slice(0, 14); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 10).map((n) => ({ t: dec(n.titleFull || n.title), o: n.officeName, d: String(n.datetime || '').slice(0, 8), u: n.officeId && n.articleId ? `https://n.news.naver.com/mnews/article/${n.officeId}/${n.articleId}` : null }));
   if (infos.length || news.length) ok++;
   out.stocks[s.code] = { m: metrics, news };
   await sleep(250);

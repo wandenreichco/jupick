@@ -305,10 +305,10 @@
         S.kRealized += kVal - h.invested;
         delete S.holdings[s.code];
         S.trades.push({ t: 'sell', code: s.code, amt: Math.round(val), price, k, at: Date.now() });
-        toast(s.name + ' 매도! ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap });
+        toast(s.name + ' 매도했어요 · ' + won(val) + ' (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap, kind: 'sell' });
         track('swipe', { code: s.code, dir: 'sell', ret: Math.round((val / h.invested - 1) * 1000) / 10 });
       } else {
-        toast(s.name + ' 계속 들고 갈게요', { undo: snap });
+        toast(s.name + ' 계속 보유해요', { undo: snap, quick: true });
         track('swipe', { code: s.code, dir: 'keep' });
       }
     } else {
@@ -330,14 +330,14 @@
           S.trades.push({ t: 'buy', code: s.code, amt, price, k, at: Date.now() });
           if (S.trades.length > 300) S.trades = S.trades.slice(-300);
           S.day.buy++; S.day.bought.push(s.code);
-          toast(s.name + ' 샀다! ' + man(amt) + ' · ' + fillNote(price), { undo: snap, kind: 'buy' });
+          toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
           view.spent = amt;
           if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
           track('swipe', { code: s.code, dir: 'buy', disc: !!cur.disc, round: S.round, style: s.style });
         }
       } else {
         S.day.pass++;
-        toast(s.name + ' 패스', { undo: snap, quick: true });
+        toast(s.name + ' 패스했어요', { undo: snap, quick: true });
         track('swipe', { code: s.code, dir: 'pass', disc: !!cur.disc, round: S.round, style: s.style });
       }
     }
@@ -363,7 +363,7 @@
       S.trades.push({ t: 'buy', code, amt, price, k, at: Date.now() });
       if (S.trades.length > 300) S.trades = S.trades.slice(-300);
       S.day.buy++; S.day.bought.push(code);
-      toast(s.name + ' 샀다! ' + man(amt) + ' · ' + fillNote(price), { undo: snap, kind: 'buy' });
+      toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
       view.spent = amt;
       if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
       track('trade', { code, dir: 'buy', ext: !!s.ext, src: S.tab });
@@ -376,7 +376,7 @@
       delete S.holdings[code];
       S.holdQueue = S.holdQueue.filter((c) => c !== code);
       S.trades.push({ t: 'sell', code, amt: Math.round(val), price, k, at: Date.now() });
-      toast(s.name + ' 매도! ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap });
+      toast(s.name + ' 매도했어요 · ' + won(val) + ' (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap, kind: 'sell' });
       track('trade', { code, dir: 'sell', ext: !!s.ext, src: S.tab, ret: Math.round((val / h.invested - 1) * 1000) / 10 });
     }
     save();
@@ -485,7 +485,7 @@
   let RACE = [];
   const mdOf = (d) => +d.slice(2, 4) + '/' + +d.slice(4, 6);
   const leadTxt = (lead) => (Math.abs(lead) < 0.05 ? '막상막하' : lead > 0 ? lead.toFixed(1) + '%p 앞섬' : (-lead).toFixed(1) + '%p 뒤짐');
-  function raceHTML(P) {
+  function raceHTML(P, picks = '') {
     const pts = raceSeries(P);
     RACE = pts;
     if (!pts.length) return '';
@@ -511,8 +511,8 @@
     let streak = 0;
     for (let k = days.length - 1; k >= 0 && days[k] > 0.005; k--) streak++;
     const score = days.length >= 2
-      ? `<div class="race-score"><div class="rs-t"><span>하루씩 따져보면</span><b class="num">${days.length}일 중 ${wins}일 이겼어요${streak >= 2 ? ` · ${streak}일 연속` : ''}</b></div>
-          <div class="rs-dots" aria-hidden="true">${days.slice(-24).map((d) => `<i class="${d > 0.005 ? 'w' : d < -0.005 ? 'l' : 'e'}"></i>`).join('')}</div></div>` : '';
+      ? `<div class="brk-h"><b>하루씩 보면</b><span class="num">${days.length}일 중 <em>${wins}일</em> 이겼어요${streak >= 2 ? ` · ${streak}일 연속` : ''}</span></div>
+          <div class="rs-dots" aria-hidden="true">${days.slice(-24).map((d) => `<i class="${d > 0.005 ? 'w' : d < -0.005 ? 'l' : 'e'}"></i>`).join('')}</div>` : '';
     const best = pts.reduce((a, q) => (q.me - q.ks > a.me - a.ks ? q : a), pts[0]);
     const peak = pts.length >= 4 && best !== last && best.me - best.ks >= 0.3
       ? `<div class="race-note num">가장 크게 앞섰던 날은 ${mdOf(best.d)} (${(best.me - best.ks).toFixed(1)}%p)</div>` : '';
@@ -547,7 +547,7 @@
         <div class="rr-day"><b class="rr-d">오늘</b><span class="rr-l">${leadTxt(lead)}</span>${scrub ? '<em class="race-tip">그래프를 눌러 날짜별로 보기</em>' : ''}</div>
         <div class="race-legend"><span><i class="me"></i>나 <b class="rr-me" style="color:${colorOf(P.my)}">${pct(P.my)}</b></span><span><i class="ks"></i>코스피 (같은 날 샀다면) <b class="rr-ks" style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></span></div>
       </div>
-      ${score}${peak}
+      ${score || picks ? `<div class="brks">${score ? `<section class="brk" aria-label="하루씩 보면">${score}${peak}</section>` : ''}${picks ? `<section class="brk" aria-label="종목별로 보면">${picks}</section>` : ''}</div>` : ''}
     </div>`;
   }
   // Touch or drag across the race chart to read any day.
@@ -660,7 +660,8 @@
     return `<div class="insight">
       <div class="range">
         <div class="irow"><span>1년 가격대 속 지금</span><b>${esc(where)}</b></div>
-        <div class="range-line num"><span>${axisPrice(lo)}</span><div class="range-bar" aria-hidden="true"><i style="left:${posPct.toFixed(0)}%"></i></div><span>${axisPrice(hi)}</span></div>
+        <div class="range-bar" aria-hidden="true"><i style="left:${posPct.toFixed(0)}%"></i></div>
+        <div class="range-ends num"><span><em>1년 최저</em>${priceTxt(lo)}</span><span><em>1년 최고</em>${priceTxt(hi)}</span></div>
         <div class="irow"><span>하루 평균 움직임</span><b class="num">±${avgMove.toFixed(1)}% <em style="color:${mood[1]}">${mood[0]}</em></b></div>
       </div>
     </div>`;
@@ -677,7 +678,9 @@
       const h = S.holdings[s.code];
       const v = h.shares * p.last;
       const r = (v / h.invested - 1) * 100;
-      mid = `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#F2F3F6' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
+      mid = SKIN
+        ? `<div class="myrow num"><span>내 수익률</span><b style="color:${colorOf(r)}">${pct(r)}</b><em>${won(h.invested)} → ${won(v)}</em></div>`
+        : `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#F2F3F6' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
     }
     let bottom = '';
     if (cur.hold) bottom += kpisHTML(s.code) + newsHTML(s.code, false);
@@ -701,7 +704,7 @@
     const back = `<div class="face back" aria-hidden="${!view.flipped}">
       <div class="bhead">${logoHTML(s)}<div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.sector)} · ${esc(styleName(s.style))}</div></div>
         <button type="button" class="flipbtn" data-act="flip" aria-label="카드 앞면으로 돌아가기"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>앞면</button></div>
-      <div class="btabs" role="group" aria-label="자세히 보기"><button type="button" data-act="backTab" data-v="nums" aria-pressed="${bt === 'nums'}">숫자</button><button type="button" data-act="backTab" data-v="news" aria-pressed="${bt === 'news'}">뉴스${nNews ? ` <i>${nNews}</i>` : ''}</button></div>
+      <div class="btabs" role="group" aria-label="자세히 보기"><button type="button" data-act="backTab" data-v="nums" aria-pressed="${bt === 'nums'}">분석</button><button type="button" data-act="backTab" data-v="news" aria-pressed="${bt === 'news'}">뉴스${nNews ? ` <i>${nNews}</i>` : ''}</button></div>
       <div class="bbody">${bt === 'news'
         ? (newsHTML(s.code, true) || '<p class="bempty">요즘 이 종목 이름이 들어간 새 뉴스가 없어요.</p>')
         : `${h ? `<div class="bmine num"><span>내가 산 금액 ${won(h.invested)}</span><b>지금 ${won(h.shares * p.last)}</b></div>` : ''}
@@ -730,18 +733,19 @@
     const badge = cur.hold ? '보유 중' : cur.disc ? '새로운 발견' : S.trial ? styleName(s.style) : '내 스타일 · ' + styleName(s.style);
     const head = `<div class="shead">${logoHTML(s)}
         <div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
-        <button type="button" class="flipbtn" data-act="flip" aria-label="숫자와 뉴스 자세히 보기">자세히<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button></div>`;
-    const price = `<div class="sprice num"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${badge}</span></div>`;
+        <button type="button" class="flipbtn" data-act="flip" aria-label="분석과 뉴스 자세히 보기">자세히<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button></div>`;
+    const longPx = priceTxt(p.last).length >= 10;
+    const price = `<div class="sprice num${longPx ? ' long' : ''}"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${longPx ? String(badge).replace('내 스타일 · ', '') : badge}</span></div>`;
     const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
-    const take = cur.hold ? kpisHTML(s.code)
-      : SKIN === 'c'
+    const about = s.about ? `<div class="about"><b>${s.type === 'etf' || /ETF|펀드/.test(s.sector || '') ? '어떤 상품' : '어떤 회사'}</b><p>${esc(s.about)}</p></div>` : '';
+    const take = SKIN === 'c'
         ? `<div class="duo"><div class="du good"><b>좋은 점</b><span>${good}</span></div><div class="du risk"><b>조심할 점</b><span>${risk}</span></div></div>`
         : `<div class="take"><div class="tk good"><b>좋은 점</b><span>${good}</span></div><div class="tk risk"><b>조심할 점</b><span>${risk}</span></div></div>`;
-    const more = cur.hold ? '' : '<div class="more">카드를 탭하면 숫자·뉴스가 나와요</div>';
+    const more = '<div class="more">카드를 탭하면 분석·뉴스가 나와요</div>';
     const lum = (hex) => { const n = parseInt(String(hex).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
     const bc = s.color || monoColor(s.sector);
     const top = SKIN === 'c' ? `<div class="cpanel">${head}${price}${chart(p)}</div>${mid}`
-      : SKIN === 'd' ? `<div class="cband${lum(bc) > 0.62 ? ' light' : ''}" style="--bc:${esc(bc)}">${head}</div>${price}${mid}${chart(p)}`
+      : SKIN === 'd' ? `<div class="cband${lum(bc) > 0.62 ? ' light' : ''}" style="--bc:${esc(bc)}">${head}</div>${price}${about}${mid}${chart(p)}`
       : `${head}${price}${mid}${chart(p)}`;
     return `<div class="face front focus skin skin-${SKIN} ${dir}" aria-hidden="${!!view.flipped}">${top}${take}${more}</div>`;
   }
@@ -757,7 +761,7 @@
   function tabs() {
     const cur = (t) => (S.tab === t ? ' aria-current="page"' : '');
     return `<nav class="tabs" aria-label="메뉴">
-      <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>카드</button>
+      <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>픽</button>
       <button type="button" data-act="tab" data-v="search"${cur('search')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>검색</button>
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
     </nav>`;
@@ -767,7 +771,9 @@
     const cur = current();
     let head;
     if (cur && cur.hold) {
-      head = `<div class="deck-head"><span>보유종목 먼저 확인해요 · ${S.holdTotal - S.holdQueue.length + 1}/${S.holdTotal}</span><button type="button" class="chip-btn" data-act="skipHolds">넘기기</button></div>`;
+      const at = S.holdTotal - S.holdQueue.length + 1;
+      head = `<div class="deck-head hold"><div class="hh"><em>내 보유종목</em><b class="num">${at}<i>/${S.holdTotal}</i></b><span>팔지, 들고 갈지 정해요</span></div><button type="button" class="chip-btn" data-act="skipHolds">건너뛰기</button></div>
+        <div class="hprog" aria-hidden="true">${Array.from({ length: Math.min(S.holdTotal, 12) }, (_, i) => `<i class="${i < Math.round(at * Math.min(S.holdTotal, 12) / S.holdTotal) ? 'on' : ''}"></i>`).join('')}</div>`;
     } else {
       head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">탭하면 뒤집어요 · 매수는 ${man(CFG.buyAmount)}씩</span></div>`;
     }
@@ -787,8 +793,8 @@
     }
     const actions = cur
       ? `<div class="actions">
-          <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}">${cur.hold ? '보류' : '패스'}</button>
-          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</button>
+          <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}"><svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>${cur.hold ? '보류' : '패스'}</span></button>
+          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${!cur.hold && S.cash < CFG.buyAmount ? '' : '<svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>'}<span>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</span></button>
         </div>`
       : '<div style="height:12px"></div>';
     return `<div class="deck-wrap${SKIN ? ' sk-' + SKIN : ''}">${PREVIEW ? skinBar() : ''}${head}<div class="stage">${stage}</div>${actions}</div>`;
@@ -855,10 +861,12 @@
     const cmp = fresh ? [] : P.rows.filter((r) => r.kret !== null);
     const beat = cmp.filter((r) => r.ret - r.kret > 0.05).length;
     const top = cmp.slice().sort((a, b) => (b.ret - b.kret) - (a.ret - a.kret));
+    const dOf = (r) => r.ret - r.kret, sg = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + '%p';
+    const lastP = top[top.length - 1];
     const picks = cmp.length >= 2
-      ? `<div class="picks"><div class="pk-t"><span>지금 들고 있는 종목</span><b class="num">${cmp.length}개 중 ${beat}개가 코스피를 이기는 중</b></div>
+      ? `<div class="brk-h"><b>종목별로 보면</b><span class="num">${cmp.length}개 중 <em>${beat}개</em>가 코스피를 이겨요</span></div>
           <div class="pk-bar" aria-hidden="true"><i style="flex:${beat}"></i><em style="flex:${cmp.length - beat}"></em></div>
-          <div class="pk-two num"><span>효자 <b>${esc(top[0].name)}</b> ${(top[0].ret - top[0].kret >= 0 ? '+' : '') + (top[0].ret - top[0].kret).toFixed(1)}%p</span><span>아픈 손가락 <b>${esc(top[top.length - 1].name)}</b> ${(top[top.length - 1].ret - top[top.length - 1].kret >= 0 ? '+' : '') + (top[top.length - 1].ret - top[top.length - 1].kret).toFixed(1)}%p</span></div></div>` : '';
+          <div class="pk-two num"><div><span>가장 앞선 종목</span><b>${esc(top[0].name)}</b><em class="${dOf(top[0]) >= 0 ? 'w' : 'l'}">${sg(dOf(top[0]))}</em></div><div><span>${dOf(lastP) < -0.05 ? '가장 뒤처진 종목' : '가장 덜 앞선 종목'}</span><b>${esc(lastP.name)}</b><em class="${dOf(lastP) >= 0 ? 'w' : 'l'}">${sg(dOf(lastP))}</em></div></div>` : '';
     const survey = '';
     let donut = '';
     if (P.rows.length >= 2 && P.value > 0) {
@@ -877,14 +885,17 @@
     return `<div class="scroll">
       ${survey}
       <section class="panel" aria-label="내 수익률">
-        <div class="label">내 수익률</div>
-        <div class="ret num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
-        <div class="label num">손익 ${(P.pnl >= 0 ? '+' : '') + won(P.pnl)} · 총 산 금액 ${won(S.investedEver)}</div>
-        ${asOf() ? `<div class="asof num">${asOf()}</div>` : ''}
+        <div class="rethead">
+          <div class="rh-l"><div class="label">내 수익률</div><div class="ret num" style="color:${colorOf(P.my)}">${pct(P.my)}</div></div>
+          <dl class="rh-r num">
+            <div><dt>손익</dt><dd style="color:${colorOf(P.pnl)}">${(P.pnl >= 0 ? '+' : '') + won(P.pnl)}</dd></div>
+            <div><dt>산 금액</dt><dd>${won(S.investedEver)}</dd></div>
+            ${asOf() ? `<p class="asof">${asOf()}</p>` : ''}
+          </dl>
+        </div>
         <div class="sep"></div>
-        ${S.investedEver ? raceHTML(P) : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
-        <div class="vsline">${vs}</div>
-        ${picks}
+        ${S.investedEver ? raceHTML(P, picks) : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
+        ${!S.investedEver || fresh ? `<div class="vsline">${vs}</div>` : ''}
       </section>
       <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
       ${P.rows.length ? `<section class="panel hold" aria-label="보유 종목">${donut}<div class="hlist">${rows}</div><div class="mix-f num">가상머니 ${won(S.cash)} 포함 총자산 <b>${won(P.total)}</b></div></section>` : rows}
@@ -918,11 +929,11 @@
     } else {
       const cap = capShort(m.marketCap);
       const per = m.per;
-      tiles.push({ k: '회사 크기', v: cap || '-', d: '시가총액' });
+      tiles.push({ k: '시가총액', v: cap || '-', d: '회사 전체의 값' });
       tiles.push({ k: 'PER', v: per != null ? per.toFixed(1) + '배' : '-', d: per == null ? '계산 안 돼요(적자 등)' : per < 10 ? '이익 대비 싼 편' : per < 25 ? '보통' : '이익 대비 비싼 편' });
       tiles.push({ k: '배당', v: m.divYield ? m.divYield.toFixed(1) + '%' : '없음', d: m.divYield ? '1년 기준' : '배당을 안 줘요' });
     }
-    return `<div class="kpis">${tiles.map((t) => `<div class="kpi${t.wide ? ' wide' : ''}"><div class="k">${esc(t.k)}</div><div class="v num">${esc(t.v)}</div>${t.d ? `<div class="d">${esc(t.d)}</div>` : ''}</div>`).join('')}</div>`;
+    return `<div class="kpis">${tiles.map((t, i) => `<div class="kpi k${i}${t.wide ? ' wide' : ''}"><div class="k">${esc(t.k)}</div><div class="v num">${esc(t.v)}</div>${t.d ? `<div class="d">${esc(t.d)}</div>` : ''}</div>`).join('')}</div>`;
   }
   const newsDate = (d) => (d && d.length === 8 ? +d.slice(4, 6) + '/' + +d.slice(6, 8) : '');
   function newsHTML(code, all) {
@@ -951,10 +962,8 @@
       { k: '3개월 수익률', v: fmtR(p.ret3m), d: '세 달 전에 샀다면' },
       { k: '1년 수익률', v: fmtR(p.ret1y), d: '1년 전에 샀다면' },
       { k: '1년 최고가 대비', v: fromHigh == null ? '-' : pct(fromHigh), d: '최고점에서 얼마나 내려왔나' },
-      { k: '1년 최고가', v: p.high52 ? priceTxt(p.high52) : '-', d: '최근 1년 중 가장 비쌌던 값' },
-      { k: '1년 최저가', v: p.low52 ? priceTxt(p.low52) : '-', d: '최근 1년 중 가장 쌌던 값' },
     ];
-    return `<div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
+    return `<div class="stats">${stats.map((x) => `<div class="stat${/^\+\d/.test(x.v) ? ' up' : /^-\d/.test(x.v) ? ' down' : ''}"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
   }
 
   function askSheet() {
@@ -1003,9 +1012,9 @@
       ${hasHist ? chart(p) : waiting ? '<div class="empty">차트를 불러오는 중이에요…</div>' : ''}
       ${mine}
       ${kpisHTML(code)}
-      ${hasHist ? statsHTML(code) : ''}
+      ${hasHist ? statsHTML(code) + insightHTML(p) : ''}
       ${s.good ? prosHTML(s) : ''}
-      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}지연 시세 · 한 번에 ${man(CFG.buyAmount)}씩 사요</p>
+      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}씩 사요</p>
       <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
   }
@@ -1068,10 +1077,10 @@
     clearTimeout(view.toastTimer);
     view.undo = o.undo || null;
     $toast.className = 'toast' + (o.kind ? ' ' + o.kind : '');
-    const ic = o.kind === 'buy' ? '<i class="tic buy" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>' : '';
+    const ic = (o.kind === 'buy' || o.kind === 'sell') ? '<i class="tic" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>' : '';
     $toast.innerHTML = ic + '<span>' + esc(msg) + '</span>' + (o.undo ? '<button type="button" class="undo" data-act="undo">되돌리기</button>' : '');
     $toast.hidden = false;
-    view.toastTimer = setTimeout(() => { $toast.hidden = true; view.undo = null; }, o.undo ? 3200 : 2600);
+    view.toastTimer = setTimeout(() => { $toast.hidden = true; view.undo = null; }, o.quick ? 1500 : o.undo ? 3000 : 2600);
   }
   $toast.addEventListener('click', (e) => { if (e.target.closest('[data-act="undo"]')) undo(); });
 
@@ -1091,7 +1100,7 @@
     const steps = [
       hide('.crowd'), plotH(120), hide('.more'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
       hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
-      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'),
+      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'), hide('.tk.risk'), hide('.range, .ranges'),
     ];
     for (const step of steps) { if (!over()) break; step(); }
     if (plot && !over()) {
