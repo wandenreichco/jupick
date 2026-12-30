@@ -8,6 +8,11 @@ const src = (code) => `https://static.toss.im/png-icons/securities/icn-sec-fill-
 const exists = (p) => access(p).then(() => true, () => false);
 
 const stocks = JSON.parse(await readFile('data/stocks.json', 'utf8'));
+// The wider searchable universe gets logos too (name only matters for the log line).
+try {
+  const seen = new Set(stocks.map((s) => s.code));
+  for (const [code, name] of JSON.parse(await readFile('data/universe.json', 'utf8')).stocks) if (!seen.has(code)) stocks.push({ code, name });
+} catch {}
 await mkdir(DIR, { recursive: true });
 const have = [];
 for (const s of stocks) {
