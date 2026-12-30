@@ -10,10 +10,13 @@ const KEYS = ['jupick.v1', 'jupick.queue.v1'];
 
 // Market data comes from the live site; the copy inside the app is the offline fallback.
 // logos.json is always the bundled one, because the images it lists are bundled too.
-const LIVE = { 'data/stocks.json': Array.isArray, 'data/prices.json': (j) => !!(j && j.stocks), 'data/fundamentals.json': (j) => !!(j && j.stocks) };
+const LIVE = { 'data/stocks.json': Array.isArray, 'data/prices.json': (j) => !!(j && j.stocks), 'data/fundamentals.json': (j) => !!(j && j.stocks), 'data/universe.json': (j) => !!(j && Array.isArray(j.stocks)) };
+// One-year charts of searched stocks exist only on the live site; without them the app leaves the chart out.
+const HIST = /^data\/hist\/\w+\.json$/;
 const webFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const path = typeof input === 'string' ? input.split('?')[0] : '';
+  if (HIST.test(path)) return webFetch(SITE + input, init);
   if (LIVE[path]) {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), 6000);
@@ -55,7 +58,7 @@ setInterval(backup, 15000);
 
 // Android back button: close what is open, otherwise leave the app.
 App.addListener('backButton', () => {
-  const close = document.querySelector('[data-act="closeDetail"], [data-act="closeReport"]');
+  const close = document.querySelector('[data-act^="close"]');
   if (close) close.click(); else App.minimizeApp();
 });
 
