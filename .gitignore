@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 data/hist/
 assets/lx/
+data/intra/
+data/intra.json

@@ -62,6 +62,17 @@ jobs:
       - name: Fetch price history of the wider universe
         run: node scripts/fetch-history.mjs
         continue-on-error: true
+      - name: Restore intraday bars
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/intra
+            data/intra.json
+          key: intra-${{ github.run_id }}
+          restore-keys: intra-
+      - name: Fetch intraday bars for the me vs KOSPI chart
+        run: node scripts/fetch-intraday.mjs
+        continue-on-error: true
       - name: Fetch missing company logos
         run: node scripts/fetch-logos.mjs
         continue-on-error: true
