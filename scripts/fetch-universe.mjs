@@ -1,6 +1,6 @@
 // The searchable universe: every KOSPI and KOSDAQ stock with a delayed price each.
 // Source: Naver's mobile stock API (market-cap ranking pages). Output: data/universe.json
-// { updatedAt, stocks: [[code, name, market(0 KOSPI, 1 KOSDAQ), price, changePct, capEok], ...] }
+// { updatedAt, stocks: [[code, name, market(0 KOSPI, 1 KOSDAQ), price, changePct, capEok, tradingValue], ...] }
 import { readFile, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../data/universe.json', import.meta.url);
@@ -46,7 +46,7 @@ for (const [mi, market] of ['KOSPI', 'KOSDAQ'].entries()) {
       let chg = num(s.fluctuationsRatio) || 0;
       const dir = s.compareToPreviousPrice && s.compareToPreviousPrice.name;
       if (chg > 0 && (dir === 'FALLING' || dir === 'LOWER_LIMIT')) chg = -chg;
-      rows.push([code, String(name).trim(), mi, price, Math.round(chg * 100) / 100, Math.round(num(s.marketValue) || 0)]);
+      rows.push([code, String(name).trim(), mi, price, Math.round(chg * 100) / 100, Math.round(num(s.marketValue) || 0), Math.round(num(s.accumulatedTradingValue ?? s.tradingValue ?? s.accTradingValue) || 0)]);
     }
     await sleep(250);
     if (list.length < 100) break;

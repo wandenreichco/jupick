@@ -21,8 +21,10 @@
   const MONO = ['#3B5BDB', '#0C8599', '#2B8A3E', '#D9480F', '#7048E8', '#C2255C', '#495057'];
   const monoColor = (t) => MONO[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % MONO.length];
   // Company logo when we have the file, otherwise a coloured initial.
-  const logoHTML = (s) => LOGOS.has(s.code) || LOGOSX.has(s.code)
-    ? `<img class="mono logo" src="assets/${LOGOS.has(s.code) ? 'logos' : 'lx'}/${esc(s.code)}.png" alt="" width="44" height="44" decoding="async">`
+  // Preferred shares (code not ending in 0) borrow the common share's logo when they have none.
+  const logoCode = (code) => { if (LOGOS.has(code) || LOGOSX.has(code)) return code; const b = String(code).slice(0, 5) + '0'; return b !== code && (LOGOS.has(b) || LOGOSX.has(b)) ? b : ''; };
+  const logoHTML = (s) => logoCode(s.code)
+    ? `<img class="mono logo" src="assets/${LOGOS.has(logoCode(s.code)) ? 'logos' : 'lx'}/${esc(logoCode(s.code))}.png" alt="" width="44" height="44" decoding="async">`
     : `<i class="mono" style="background:${monoColor(s.sector)}" aria-hidden="true">${esc([...s.name][0])}</i>`;
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
@@ -98,7 +100,7 @@
 
   let STOCKS = [];
   let PRICES = null;
-  let FUND = {};
+  let FUND = {}, NEWSX = {};
   let LOGOS = new Set(), LOGOSX = new Set();
   let PROFILES = {};
   let CROWD = {};
@@ -190,7 +192,7 @@
     }, () => { HIST[code] = { none: true }; });
   }
   function setUniverse(u) {
-    UNI = ((u && u.stocks) || []).map((r) => ({ code: r[0], name: r[1], market: r[2], last: r[3], chg: r[4], cap: r[5] }));
+    UNI = ((u && u.stocks) || []).map((r) => ({ code: r[0], name: r[1], market: r[2], last: r[3], chg: r[4], cap: r[5], tv: r[6] || 0 }));
     UNIMAP = {};
     for (const x of UNI) UNIMAP[x.code] = x;
     SINDEX = null;
@@ -782,7 +784,7 @@
       head = `<div class="deck-head hold"><div class="hh"><em>내 보유종목</em><b class="num">${at}<i>/${S.holdTotal}</i></b><span>팔지, 들고 갈지 정해요</span></div><button type="button" class="chip-btn" data-act="skipHolds">건너뛰기</button></div>
         <div class="hprog" aria-hidden="true">${Array.from({ length: Math.min(S.holdTotal, 12) }, (_, i) => `<i class="${i < Math.round(at * Math.min(S.holdTotal, 12) / S.holdTotal) ? 'on' : ''}"></i>`).join('')}</div>`;
     } else {
-      head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">탭하면 뒤집어요 · 매수는 ${man(CFG.buyAmount)}씩</span></div>`;
+      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">한 번에 ${man(CFG.buyAmount)}씩 사요</span></div>`;
     }
     let stage;
     if (cur) {
@@ -814,35 +816,70 @@
   let SINDEX = null;
   function searchIndex() {
     if (SINDEX) return SINDEX;
-    const list = UNI.map((u) => ({ code: u.code, name: u.name, cap: u.cap, market: u.market ? '코스닥' : '코스피' }));
-    for (const s of STOCKS) if (!UNIMAP[s.code] && pr(s.code)) list.push({ code: s.code, name: s.name, cap: 0, market: s.style === 'etf' ? 'ETF' : '코스피' });
+    const list = UNI.map((u) => ({ code: u.code, name: u.name, cap: u.cap, tv: u.tv || 0, market: u.market ? '코스닥' : '코스피' }));
+    for (const s of STOCKS) if (!UNIMAP[s.code] && pr(s.code)) list.push({ code: s.code, name: s.name, cap: 0, tv: 0, market: s.style === 'etf' ? 'ETF' : '코스피' });
     for (const x of list) { x.key = normQ(x.name); x.cho = choOf(x.key); }
     return (SINDEX = list);
   }
   const chgOf = (code) => { const p = pr(code); return p && p.prevClose ? (p.last / p.prevClose - 1) * 100 : 0; };
-  const SORTS = [['cap', '시가총액순'], ['up', '많이 오른'], ['down', '많이 내린']];
+  // A small three-month line beside each search row; drawn once the stock's history is in memory.
+  function sparkSVG(code) {
+    const p = pr(code);
+    const cl = p && p.closes ? p.closes.slice(-60) : [];
+    if (cl.length < 5) return '';
+    const mn = Math.min(...cl), mx = Math.max(...cl), sp = mx - mn || 1;
+    const pts = cl.map((v, i) => (i / (cl.length - 1) * 56).toFixed(1) + ',' + (2 + (1 - (v - mn) / sp) * 20).toFixed(1)).join(' ');
+    const d = cl[cl.length - 1] - cl[0];
+    return `<svg viewBox="0 0 56 24" width="56" height="24" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${d > 0 ? '#CC0000' : d < 0 ? '#1F5FD1' : '#9AA0AA'}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+  function fillSparks() {
+    document.querySelectorAll('.spark:empty').forEach((el) => {
+      const code = el.dataset.c;
+      if (inPool(code)) return;
+      if (HIST[code]) { if (HIST[code].loading) { clearTimeout(view.sparkT); view.sparkT = setTimeout(fillSparks, 500); } else if (!HIST[code].none) el.innerHTML = sparkSVG(code); return; }
+      loadHist(code).then(() => { if (el.isConnected) el.innerHTML = sparkSVG(code); });
+    });
+  }
+  // Browse tabs. "issue" = traded unusually heavily for its size today (trading value / market cap), from the day's own data.
+  const SORTS = [['recent', '최근 본'], ['issue', '지금 이슈'], ['tv', '거래 많은'], ['up', '많이 오른'], ['down', '많이 내린'], ['cap', '시가총액']];
+  const SORT_NOTE = { issue: '오늘 회사 크기에 비해 거래가 유난히 몰린 종목이에요', tv: '오늘 거래대금이 큰 순서예요', recent: '' };
   function searchResults() {
     const all = searchIndex();
     const q = normQ(view.q);
-    let list, head = '';
+    let list, head = '', onlyCho = false;
     if (q) {
-      const onlyCho = [...q].every((ch) => CHO.includes(ch));
+      onlyCho = [...q].every((ch) => CHO.includes(ch));
       list = all.filter((x) => (onlyCho ? x.cho.includes(q) : x.key.includes(q)) || x.code.startsWith(q))
         .sort((a, b) => (b.key.startsWith(q) - a.key.startsWith(q)) || (b.cap - a.cap)).slice(0, 40);
-      if (!list.length) return `<div class="empty">'${esc(view.q.trim())}'에 맞는 종목이 없어요. 지금은 코스피·코스닥 시가총액 상위 ${all.length}종목을 찾을 수 있어요.</div>`;
+      if (!list.length) return `<div class="empty">'${esc(view.q.trim())}'에 맞는 종목이 없어요. 코스피·코스닥 ${all.length.toLocaleString('ko-KR')}종목 중에서 찾고 있어요.</div>`;
     } else {
-      const sort = view.sort || 'cap';
+      const recent = (S.recent || []).map((c) => all.find((x) => x.code === c)).filter(Boolean);
+      const hasTv = all.some((x) => x.tv > 0);
+      const tabs = SORTS.filter(([id]) => (id !== 'recent' || recent.length) && ((id !== 'issue' && id !== 'tv') || hasTv));
+      let sort = view.sort || (recent.length ? 'recent' : hasTv ? 'issue' : 'cap');
+      if (!tabs.some(([id]) => id === sort)) sort = tabs[0][0];
       list = all.slice();
-      if (sort === 'cap') list.sort((a, b) => b.cap - a.cap);
-      else list.sort((a, b) => (sort === 'up' ? chgOf(b.code) - chgOf(a.code) : chgOf(a.code) - chgOf(b.code)));
+      if (sort === 'recent') list = recent;
+      else if (sort === 'cap') list.sort((a, b) => b.cap - a.cap);
+      else if (sort === 'tv') list.sort((a, b) => b.tv - a.tv);
+      else if (sort === 'issue') list = list.filter((x) => x.cap >= 1000 && x.tv > 0).sort((a, b) => b.tv / b.cap - a.tv / a.cap);
+      else { list = list.filter((x) => x.cap >= 300 || !x.cap); list.sort((a, b) => (sort === 'up' ? chgOf(b.code) - chgOf(a.code) : chgOf(a.code) - chgOf(b.code))); }
       list = list.slice(0, 30);
-      head = `<div class="schips" role="group" aria-label="정렬">${SORTS.map(([id, label]) => `<button type="button" class="pchip" data-act="sort" data-v="${id}" aria-pressed="${id === sort}">${label}</button>`).join('')}</div>`;
+      head = `<div class="schips" role="group" aria-label="목록 고르기">${tabs.map(([id, label]) => `<button type="button" class="pchip" data-act="sort" data-v="${id}" aria-pressed="${id === sort}">${label}</button>`).join('')}</div>${SORT_NOTE[sort] ? `<p class="snote">${SORT_NOTE[sort]}</p>` : ''}`;
     }
-    return head + list.map((x) => {
+    setTimeout(fillSparks, 0);
+    const raw = String(view.q || '').trim();
+    const mark = (name) => {
+      if (!q || onlyCho) return esc(name);
+      const i = name.toLowerCase().indexOf(raw.toLowerCase());
+      return i < 0 ? esc(name) : esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + raw.length)) + '</mark>' + esc(name.slice(i + raw.length));
+    };
+    return head + '<div class="slist">' + list.map((x) => {
       const p = priceOf(x.code), c = chgOf(x.code);
       const s = stock(x.code) || { code: x.code, name: x.name, sector: x.market };
-      return `<button type="button" class="hrow srow" data-act="detailCode" data-v="${esc(x.code)}">${logoHTML(s)}<div class="hmain"><div class="n">${esc(x.name)}${S.holdings[x.code] ? '<em class="own">보유</em>' : ''}</div><div class="m num">${esc(x.code)} · ${esc(x.market)}</div></div><div class="rt num"><div class="n">${p ? priceTxt(p) : '-'}</div><div class="m" style="color:${colorOf(c)}">${pct(c)}</div></div></button>`;
-    }).join('');
+      const sub = s.ext ? (s.sector && s.sector !== s.market ? s.sector : x.market) : (s.sector || x.market);
+      return `<button type="button" class="srow" data-act="detailCode" data-v="${esc(x.code)}">${logoHTML(s)}<div class="hmain"><div class="n">${mark(x.name)}${S.holdings[x.code] ? '<em class="own">보유</em>' : ''}</div><div class="m">${esc(sub)}</div></div><span class="spark" data-c="${esc(x.code)}">${sparkSVG(x.code, c)}</span><div class="rt num"><div class="n">${p ? priceTxt(p) : '-'}</div><div class="m ${c > 0.005 ? 'up' : c < -0.005 ? 'down' : ''}">${c > 0.005 ? '▲ ' : c < -0.005 ? '▼ ' : ''}${pct(c).replace(/^[+-]/, '')}</div></div></button>`;
+    }).join('') + '</div>';
   }
   function searchTab() {
     return `<div class="scroll search">
@@ -1013,15 +1050,17 @@
     const val = h ? h.shares * p.last : 0;
     const mine = h ? `<div class="mybox num"><div><span>내가 산 금액</span><b>${won(h.invested)}</b></div><div><span>지금</span><b>${won(val)}</b></div><div><span>수익률</span><b style="color:${colorOf((val / h.invested - 1) * 100)}">${pct((val / h.invested - 1) * 100)}</b></div></div>` : '';
     const short = S.cash < CFG.buyAmount;
+    const nNews = ((FUND[code] || {}).news || []).length;
     return `<div class="sheet-bg" data-act="closeDetail"><div class="sheet stock" role="dialog" aria-modal="true" aria-label="${esc(s.name)}">
       <div class="sheet-head"><div class="sh-id">${logoHTML(s)}<div><b>${esc(s.name)}</b><span class="num">${esc(code)} · ${esc(s.what)}</span></div></div><button type="button" class="close" data-act="closeDetail">닫기</button></div>
       <div class="sh-price num"><b>${priceTxt(p.last)}</b><span class="chg" style="color:${colorOf(c)}">${c > 0.05 ? '▲ ' : c < -0.05 ? '▼ ' : ''}${pct(c)}</span></div>
       ${s.about ? `<div class="about"><b>어떤 회사</b><p>${esc(s.about)}</p>${s.ext && UNIMAP[code] && UNIMAP[code].cap ? `<em class="num">${esc(s.market)} · 시가총액 ${capTxt(UNIMAP[code].cap)}</em>` : ''}</div>` : ''}
       ${hasHist ? chart(p) : waiting ? '<div class="empty">차트를 불러오는 중이에요…</div>' : ''}
       ${mine}
-      ${kpisHTML(code)}
+      <div class="btabs sh-tabs" role="tablist"><button type="button" role="tab" data-act="sheetTab" data-v="nums" aria-pressed="${view.sheetTab !== 'news'}">분석</button><button type="button" role="tab" data-act="sheetTab" data-v="news" aria-pressed="${view.sheetTab === 'news'}">뉴스${nNews ? `<i class="num">${nNews}</i>` : ''}</button></div>
+      ${view.sheetTab === 'news' ? (newsHTML(code, true) || '<div class="empty">최근에 이 종목 이름이 들어간 기사를 찾지 못했어요.</div>') : `${kpisHTML(code)}
       ${hasHist ? statsHTML(code) + insightHTML(p) : ''}
-      ${s.good ? prosHTML(s) : ''}
+      ${s.good ? prosHTML(s) : ''}`}
       <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}씩 사요</p>
       <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
@@ -1035,7 +1074,7 @@
       html = `<main class="screen">
         <div class="brand">${logo(36)}Jupick</div>
         <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:18px">
-          <div class="hero" aria-hidden="true"><div class="back"></div><div class="front"><svg width="140" height="60" viewBox="0 0 140 60"><polyline points="0,50 20,44 40,47 60,30 80,34 100,18 120,22 140,6" fill="none" stroke="#CC0000" stroke-width="3" stroke-linejoin="round"/></svg>오른쪽으로 넘기면 매수!</div></div>
+          <div class="hero" aria-hidden="true"><div class="back"></div><div class="front"><div class="hband"><img src="assets/logos/003230.png" alt="" width="30" height="30"><b>삼양식품</b></div><p>불닭볶음면을 만드는 라면 회사</p><svg width="140" height="52" viewBox="0 0 140 52"><polyline points="0,44 18,40 34,43 52,30 70,33 88,20 106,24 122,12 140,6" fill="none" stroke="#CC0000" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><i class="hstamp">매수</i></div></div>
           <h1>주식, 넘기면서<br>골라보세요</h1>
           <p class="lead">매일 받는 가상머니로 사고팔아 보고, 내 감이 코스피보다 나은지 확인해요. 진짜 돈은 안 들어요.</p>
         </div>
@@ -1203,7 +1242,7 @@
   function openDetail(code) {
     const cur = current();
     view.detail = code || (cur && cur.s.code);
-    if (view.detail) track('detail', { code: view.detail });
+    if (view.detail) { track('detail', { code: view.detail }); S.recent = [view.detail].concat((S.recent || []).filter((c) => c !== view.detail)).slice(0, 20); save(); view.sheetTab = 'nums'; }
     render();
     const want = view.detail;
     if (want && !inPool(want) && !HIST[want]) loadHist(want).then(() => { if (view.detail === want) render(); });
@@ -1261,6 +1300,7 @@
     if (a === 'trade') { if (view.detail) trade(view.detail, v); return; }
     if (a === 'sort') { view.sort = v; const box = document.getElementById('sres'); if (box) box.innerHTML = searchResults(); return; }
     if (a === 'flip') { flipCard(); return; }
+    if (a === 'sheetTab') { view.sheetTab = v; render(); return; }
     if (a === 'backTab') { view.backTab = v; track('back_tab', { v }); render(); return; }
     if (a === 'period') { view.period = v; track('period', { v }); render(); return; }
     if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
@@ -1367,9 +1407,10 @@
         render();
         if (held.length) Promise.all(held.map(loadHist)).then(render);
       }).catch(() => {});
+      fetch('data/newsx.json' + bust).then((r) => r.json()).then((j) => { const x = (j && j.stocks) || {}; for (const c in x) if (!FUND[c]) FUND[c] = x[c]; NEWSX = x; render(); }).catch(() => {});
       fetch('data/profiles.json' + bust).then((r) => r.json()).then((j) => { PROFILES = (j && j.profiles) || {}; UNI.forEach((u) => { u.s = null; }); render(); }).catch(() => {});
       fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); LOGOSX = new Set((l && l.x) || []); render(); }).catch(() => {});
-      fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = (f && f.stocks) || {}; render(); }).catch(() => {});
+      fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = Object.assign({}, NEWSX, (f && f.stocks) || {}); render(); }).catch(() => {});
     } catch (err) {
       $app.innerHTML = '<div class="loading">시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>';
       return;
