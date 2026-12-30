@@ -21,8 +21,8 @@
   const MONO = ['#3B5BDB', '#0C8599', '#2B8A3E', '#D9480F', '#7048E8', '#C2255C', '#495057'];
   const monoColor = (t) => MONO[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % MONO.length];
   // Company logo when we have the file, otherwise a coloured initial.
-  const logoHTML = (s) => LOGOS.has(s.code)
-    ? `<img class="mono logo" src="assets/logos/${esc(s.code)}.png" alt="" width="44" height="44" decoding="async">`
+  const logoHTML = (s) => LOGOS.has(s.code) || LOGOSX.has(s.code)
+    ? `<img class="mono logo" src="assets/${LOGOS.has(s.code) ? 'logos' : 'lx'}/${esc(s.code)}.png" alt="" width="44" height="44" decoding="async">`
     : `<i class="mono" style="background:${monoColor(s.sector)}" aria-hidden="true">${esc([...s.name][0])}</i>`;
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
@@ -99,7 +99,8 @@
   let STOCKS = [];
   let PRICES = null;
   let FUND = {};
-  let LOGOS = new Set();
+  let LOGOS = new Set(), LOGOSX = new Set();
+  let PROFILES = {};
   let CROWD = {};
   const view = { detail: null, flipped: false, period: '6m', toastTimer: 0, busy: false };
 
@@ -147,13 +148,19 @@
   const EXTPR = {};
   const capTxt = (eok) => (!eok ? '' : eok >= 10000 ? (eok >= 1e6 ? Math.round(eok / 10000).toLocaleString('ko-KR') : (Math.round(eok / 1000) / 10).toLocaleString('ko-KR')) + '조' : Math.round(eok).toLocaleString('ko-KR') + '억');
   const inPool = (code) => STOCKS.some((s) => s.code === code);
+  // KRX industry names are long legal categories ("그 외 기타 ... 제조업"); trim them to something readable.
+  const shortInd = (v) => String(v || '').replace(/^(그 외 |기타 )+/, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
   function stock(code) {
     const s = STOCKS.find((x) => x.code === code);
     if (s) return s;
     const u = UNIMAP[code];
     if (!u) return undefined;
     const mk = u.market ? '코스닥' : '코스피';
-    return u.s || (u.s = { code, name: u.name, what: mk + (u.cap ? ' · 시가총액 ' + capTxt(u.cap) : ''), sector: mk, style: null, ext: true });
+    if (u.s) return u.s;
+    const pf = PROFILES[code] || [];
+    const ind = shortInd(pf[0]), prod = String(pf[1] || '').trim();
+    const about = [ind && '업종: ' + ind, prod && '주요 제품: ' + prod.replace(/\s*[,;]\s*/g, ', ').replace(/[ .]+$/, '')].filter(Boolean).join('\n');
+    return (u.s = { code, name: u.name, what: ind || (mk + (u.cap ? ' · 시가총액 ' + capTxt(u.cap) : '')), about, sector: ind || mk, market: mk, style: null, ext: true });
   }
   // Price data in the same shape as data/prices.json: live price from the universe, daily closes from data/hist.
   function extPr(code) {
@@ -737,7 +744,7 @@
     const longPx = priceTxt(p.last).length >= 10;
     const price = `<div class="sprice num${longPx ? ' long' : ''}"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${longPx ? String(badge).replace('내 스타일 · ', '') : badge}</span></div>`;
     const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
-    const about = s.about ? `<div class="about"><b>${s.type === 'etf' || /ETF|펀드/.test(s.sector || '') ? '어떤 상품' : '어떤 회사'}</b><p>${esc(s.about)}</p></div>` : '';
+    const about = s.about ? `<div class="about"><b>${s.style === 'etf' || /펀드/.test(s.what || '') ? '어떤 상품' : '어떤 회사'}</b><p>${esc(s.about)}</p></div>` : '';
     const take = SKIN === 'c'
         ? `<div class="duo"><div class="du good"><b>좋은 점</b><span>${good}</span></div><div class="du risk"><b>조심할 점</b><span>${risk}</span></div></div>`
         : `<div class="take"><div class="tk good"><b>좋은 점</b><span>${good}</span></div><div class="tk risk"><b>조심할 점</b><span>${risk}</span></div></div>`;
@@ -1009,6 +1016,7 @@
     return `<div class="sheet-bg" data-act="closeDetail"><div class="sheet stock" role="dialog" aria-modal="true" aria-label="${esc(s.name)}">
       <div class="sheet-head"><div class="sh-id">${logoHTML(s)}<div><b>${esc(s.name)}</b><span class="num">${esc(code)} · ${esc(s.what)}</span></div></div><button type="button" class="close" data-act="closeDetail">닫기</button></div>
       <div class="sh-price num"><b>${priceTxt(p.last)}</b><span class="chg" style="color:${colorOf(c)}">${c > 0.05 ? '▲ ' : c < -0.05 ? '▼ ' : ''}${pct(c)}</span></div>
+      ${s.about ? `<div class="about"><b>어떤 회사</b><p>${esc(s.about)}</p>${s.ext && UNIMAP[code] && UNIMAP[code].cap ? `<em class="num">${esc(s.market)} · 시가총액 ${capTxt(UNIMAP[code].cap)}</em>` : ''}</div>` : ''}
       ${hasHist ? chart(p) : waiting ? '<div class="empty">차트를 불러오는 중이에요…</div>' : ''}
       ${mine}
       ${kpisHTML(code)}
@@ -1359,7 +1367,8 @@
         render();
         if (held.length) Promise.all(held.map(loadHist)).then(render);
       }).catch(() => {});
-      fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); render(); }).catch(() => {});
+      fetch('data/profiles.json' + bust).then((r) => r.json()).then((j) => { PROFILES = (j && j.profiles) || {}; UNI.forEach((u) => { u.s = null; }); render(); }).catch(() => {});
+      fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); LOGOSX = new Set((l && l.x) || []); render(); }).catch(() => {});
       fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = (f && f.stocks) || {}; render(); }).catch(() => {});
     } catch (err) {
       $app.innerHTML = '<div class="loading">시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>';

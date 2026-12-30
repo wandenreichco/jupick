@@ -908,3 +908,8 @@ img.mono.logo { object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgba(
 @media (max-width: 345px) { .rethead .ret { font-size: 32px; } .rethead .rh-r dd { font-size: 13.5px; } }
 .toast { width: max-content; }
 .toast span { white-space: normal; word-break: keep-all; }
+.sheet .about { margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: #F4F5F7; }
+.sheet .about b { display: block; font-size: 12px; font-weight: 700; color: #6B7280; margin-bottom: 3px; }
+.sheet .about p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink); word-break: keep-all; }
+.sheet .about em { display: block; margin-top: 6px; font-style: normal; font-size: 12.5px; color: var(--muted); }
+.sheet .about p { white-space: pre-line; }

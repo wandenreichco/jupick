@@ -43,10 +43,16 @@ jobs:
       - name: Fetch the searchable universe
         run: node scripts/fetch-universe.mjs
         continue-on-error: true
+      - name: Fetch company profiles (when missing, on manual run, or daily after close)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '12 7 * * 1-5' || hashFiles('data/profiles.json') == '' || contains(github.event.head_commit.message, '[profiles]')
+        run: node scripts/fetch-profiles.mjs
+        continue-on-error: true
       - name: Restore price history of the wider universe
         uses: actions/cache@v4
         with:
-          path: data/hist
+          path: |
+            data/hist
+            assets/lx
           key: hist-${{ github.run_id }}
           restore-keys: hist-
       - name: Fetch price history of the wider universe
@@ -60,7 +66,7 @@ jobs:
           git config user.name "jupick-bot"
           git config user.email "jupick-bot@users.noreply.github.com"
           git add data/prices.json data/fundamentals.json 2>/dev/null || true
-          git add data/universe.json 2>/dev/null || true
+          git add data/universe.json data/profiles.json 2>/dev/null || true
           git add assets/logos data/logos.json 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "Update market data"
