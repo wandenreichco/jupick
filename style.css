@@ -792,3 +792,27 @@ img.mono.logo { object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgba(
 .sh-acts .act { flex: 1; }
 .sh-acts .act.sell { flex: 0 0 38%; }
 .sheet.stock .pchip[aria-pressed="true"] { background: var(--ink); }
+
+/* report sheet title */
+.rp-head { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 2px; }
+.rp-date { font-size: 12px; font-weight: 600; color: var(--muted); }
+.rp-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.rp-streak { margin-top: 4px; font-size: 12px; font-weight: 700; color: #B00000; background: #FDECEC; border-radius: 999px; padding: 4px 10px; }
+@media (max-height: 620px) { .rp-date { display: none; } .rp-title { font-size: 19px; } }
+.rp-vs { gap: 8px; }
+.rp-vs div { padding: 12px 6px 13px; gap: 4px; border-radius: 14px; }
+.rp-vs span { font-size: 14px; font-weight: 700; color: #4A505B; }
+.rp-vs b { font-size: 21px; letter-spacing: -0.02em; }
+@media (max-height: 620px) { .rp-vs div { padding: 8px 6px 9px; } .rp-vs b { font-size: 18px; } }
+
+/* holdings: one card, the donut on top and every stock as a row under it */
+.panel.hold { padding: 16px 16px 14px; gap: 0; }
+.panel.hold .mix { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 6px 16px; align-items: center; padding-bottom: 14px; }
+.hlist { display: flex; flex-direction: column; }
+.panel.hold .mix + .hlist { border-top: 1px solid var(--line); }
+.hlist .hrow { background: transparent; box-shadow: none; border-radius: 0; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.hlist .hrow:last-child { border-bottom: 0; }
+.hlist .hrow:active { background: #F6F7F9; }
+.hkey { width: 4px; align-self: stretch; border-radius: 2px; flex-shrink: 0; margin: 2px 0; }
+.panel.hold .mix-f { grid-column: auto; margin-top: 0; padding-top: 12px; }
+.hlist .hrow .m { white-space: nowrap; }

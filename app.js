@@ -847,8 +847,10 @@
       : fresh ? '아직 시작 전이에요. ' + nextOpen() + ' 장이 열리면 첫 성적이 나와요'
       : Math.abs(gap) < 0.05 ? '코스피와 비슷하게 가고 있어요'
       : gap > 0 ? '코스피보다 ' + gap.toFixed(1) + '%p 앞서고 있어요' : '코스피보다 ' + (-gap).toFixed(1) + '%p 뒤처지고 있어요';
+    const PIEC = ['#CC0000', '#1F5FD1', '#F5A300', '#0B8A5A', '#7048E8'];
+    const multi = P.rows.length >= 2 && P.value > 0;
     const rows = P.rows.length
-      ? P.rows.map((r) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">산 금액 ${won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div>${r.kret === null || fresh ? '' : `<div class="vk ${r.ret - r.kret > 0.05 ? 'w' : r.ret - r.kret < -0.05 ? 'l' : ''}">코스피 대비 ${(r.ret - r.kret >= 0 ? '+' : '') + (r.ret - r.kret).toFixed(1)}%p</div>`}</div></button>`).join('')
+      ? P.rows.map((r, i) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${multi ? `<i class="hkey" style="background:${PIEC[i] || '#C5CAD3'}" aria-hidden="true"></i>` : ''}${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">${multi ? '비중 ' + ((r.value / P.value) * 100).toFixed(0) + '% · ' + man(r.invested) + ' 매수' : '산 금액 ' + won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div>${r.kret === null || fresh ? '' : `<div class="vk ${r.ret - r.kret > 0.05 ? 'w' : r.ret - r.kret < -0.05 ? 'l' : ''}">코스피 대비 ${(r.ret - r.kret >= 0 ? '+' : '') + (r.ret - r.kret).toFixed(1)}%p</div>`}</div></button>`).join('')
       : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘기거나 검색에서 골라 사보세요.</div>';
     const cmp = fresh ? [] : P.rows.filter((r) => r.kret !== null);
     const beat = cmp.filter((r) => r.ret - r.kret > 0.05).length;
@@ -867,11 +869,10 @@
       if (rest.length) parts.push({ name: `그 외 ${rest.length}종목`, v: rest.reduce((a, r) => a + r.value, 0), c: '#C5CAD3' });
       let off = 0;
       const arcs = parts.map((q) => { const len = (q.v / P.value) * C; const a = `<circle cx="50" cy="50" r="${R}" fill="none" stroke="${esc(q.c)}" stroke-width="13" stroke-dasharray="${Math.max(0, len - 1.2).toFixed(2)} ${(C - Math.max(0, len - 1.2)).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`; off += len; return a; }).join('');
-      donut = `<section class="panel mix" aria-label="보유 비중">
+      donut = `<div class="mix" aria-label="보유 비중">
         <div class="mix-pie"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${arcs}</g></svg><div class="mix-c num"><span>주식</span><b>${man(P.value)}</b></div></div>
         <div class="mix-l num">${parts.map((q) => `<div><i style="background:${esc(q.c)}"></i><span>${esc(q.name)}</span><b>${((q.v / P.value) * 100).toFixed(0)}%</b></div>`).join('')}</div>
-        <div class="mix-f num">가상머니 ${won(S.cash)} 포함 총자산 <b>${won(P.total)}</b></div>
-      </section>`;
+      </div>`;
     }
     return `<div class="scroll">
       ${survey}
@@ -886,8 +887,7 @@
         ${picks}
       </section>
       <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
-      ${donut}
-      ${rows}
+      ${P.rows.length ? `<section class="panel hold" aria-label="보유 종목">${donut}<div class="hlist">${rows}</div><div class="mix-f num">가상머니 ${won(S.cash)} 포함 총자산 <b>${won(P.total)}</b></div></section>` : rows}
       <div class="sec-title"><b>내 기록</b><span class="num">${streak() > 1 ? streak() + '일 연속 · ' : ''}${S.visitDays.length}일 접속 · 스와이프 ${S.swipes}번</span></div>
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
@@ -976,7 +976,7 @@
     const st = streak();
     const line = (label, r) => `<div class="rp-row"><span>${label}</span><b>${esc(r.name)}</b><b class="num" style="color:${colorOf(r.ret)}">${pct(r.ret)}</b></div>`;
     return `<div class="sheet-bg"><div class="sheet report" role="dialog" aria-modal="true" aria-label="오늘의 성적표">
-      <div class="rp-k">${st > 1 ? st + '일 연속 접속 · ' : ''}오늘의 성적표</div>
+      <div class="rp-head"><span class="rp-date num">${(() => { const d = new Date(today() + 'T00:00:00Z'); return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + '일월화수목금토'[d.getUTCDay()] + '요일'; })()}</span><h2 class="rp-title">오늘의 성적표</h2>${st > 1 ? `<span class="rp-streak num">${st}일 연속 접속</span>` : ''}</div>
       <div class="rp-big num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
       <div class="rp-verdict ${gap > 0.05 ? 'win' : gap < -0.05 ? 'lose' : ''}">${verdict}</div>
       <div class="rp-vs num"><div><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div><div><span>코스피</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div><div><span>보유</span><b>${P.rows.length}종목</b></div></div>
