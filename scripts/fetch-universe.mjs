@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../data/universe.json', import.meta.url);
 const UA = { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', Referer: 'https://m.stock.naver.com/' };
-const TAKE = { KOSPI: 300, KOSDAQ: 200 };
+const TAKE = { KOSPI: 400, KOSDAQ: 200 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (v) => {
   if (v == null) return null;
