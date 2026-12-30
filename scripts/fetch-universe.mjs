@@ -1,11 +1,12 @@
-// The searchable universe: the largest KOSPI and KOSDAQ stocks with a delayed price each.
+// The searchable universe: every KOSPI and KOSDAQ stock with a delayed price each.
 // Source: Naver's mobile stock API (market-cap ranking pages). Output: data/universe.json
-// { updatedAt, stocks: [[code, name, market(0 KOSPI, 1 KOSDAQ), price, changePct, capEok], ...] }
+// { updatedAt, stocks: [[code, name, market(0 KOSPI, 1 KOSDAQ), price, changePct, capEok, tradingValue], ...] }
 import { readFile, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../data/universe.json', import.meta.url);
 const UA = { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', Referer: 'https://m.stock.naver.com/' };
-const TAKE = { KOSPI: 400, KOSDAQ: 200 };
+// Every listed common and preferred stock. A page is 100 rows; stop at the first short page.
+const MAX_PAGES = 30;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (v) => {
   if (v == null) return null;
@@ -29,9 +30,12 @@ async function page(market, n) {
 const rows = [];
 let shown = false;
 for (const [mi, market] of ['KOSPI', 'KOSDAQ'].entries()) {
-  for (let n = 1; n <= Math.ceil(TAKE[market] / 100); n++) {
+  let got = 0;
+  for (let n = 1; n <= MAX_PAGES; n++) {
     const j = await page(market, n);
     const list = (j && (j.stocks || j.result || j.items)) || [];
+    if (n === 1 && j) console.log(market, 'totalCount', j.totalCount);
+    got += list.length;
     if (!shown && list[0]) { console.log('sample', JSON.stringify(list[0])); shown = true; }
     for (const s of list) {
       const code = s.itemCode || s.code;
@@ -42,10 +46,12 @@ for (const [mi, market] of ['KOSPI', 'KOSDAQ'].entries()) {
       let chg = num(s.fluctuationsRatio) || 0;
       const dir = s.compareToPreviousPrice && s.compareToPreviousPrice.name;
       if (chg > 0 && (dir === 'FALLING' || dir === 'LOWER_LIMIT')) chg = -chg;
-      rows.push([code, String(name).trim(), mi, price, Math.round(chg * 100) / 100, Math.round(num(s.marketValue) || 0)]);
+      rows.push([code, String(name).trim(), mi, price, Math.round(chg * 100) / 100, Math.round(num(s.marketValue) || 0), Math.round(num(s.accumulatedTradingValue ?? s.tradingValue ?? s.accTradingValue) || 0)]);
     }
-    await sleep(300);
+    await sleep(250);
+    if (list.length < 100) break;
   }
+  console.log(market, 'rows read', got);
 }
 console.log(`universe ${rows.length} stocks`);
 if (rows.length < 200) {

@@ -21,8 +21,10 @@
   const MONO = ['#3B5BDB', '#0C8599', '#2B8A3E', '#D9480F', '#7048E8', '#C2255C', '#495057'];
   const monoColor = (t) => MONO[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % MONO.length];
   // Company logo when we have the file, otherwise a coloured initial.
-  const logoHTML = (s) => LOGOS.has(s.code)
-    ? `<img class="mono logo" src="assets/logos/${esc(s.code)}.png" alt="" width="44" height="44" decoding="async">`
+  // Preferred shares (code not ending in 0) borrow the common share's logo when they have none.
+  const logoCode = (code) => { if (LOGOS.has(code) || LOGOSX.has(code)) return code; const b = String(code).slice(0, 5) + '0'; return b !== code && (LOGOS.has(b) || LOGOSX.has(b)) ? b : ''; };
+  const logoHTML = (s) => logoCode(s.code)
+    ? `<img class="mono logo" src="assets/${LOGOS.has(logoCode(s.code)) ? 'logos' : 'lx'}/${esc(logoCode(s.code))}.png" alt="" width="44" height="44" decoding="async">`
     : `<i class="mono" style="background:${monoColor(s.sector)}" aria-hidden="true">${esc([...s.name][0])}</i>`;
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
@@ -98,8 +100,9 @@
 
   let STOCKS = [];
   let PRICES = null;
-  let FUND = {};
-  let LOGOS = new Set();
+  let FUND = {}, NEWSX = {};
+  let LOGOS = new Set(), LOGOSX = new Set();
+  let PROFILES = {};
   let CROWD = {};
   const view = { detail: null, flipped: false, period: '6m', toastTimer: 0, busy: false };
 
@@ -147,13 +150,19 @@
   const EXTPR = {};
   const capTxt = (eok) => (!eok ? '' : eok >= 10000 ? (eok >= 1e6 ? Math.round(eok / 10000).toLocaleString('ko-KR') : (Math.round(eok / 1000) / 10).toLocaleString('ko-KR')) + '조' : Math.round(eok).toLocaleString('ko-KR') + '억');
   const inPool = (code) => STOCKS.some((s) => s.code === code);
+  // KRX industry names are long legal categories ("그 외 기타 ... 제조업"); trim them to something readable.
+  const shortInd = (v) => String(v || '').replace(/^(그 외 |기타 )+/, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
   function stock(code) {
     const s = STOCKS.find((x) => x.code === code);
     if (s) return s;
     const u = UNIMAP[code];
     if (!u) return undefined;
     const mk = u.market ? '코스닥' : '코스피';
-    return u.s || (u.s = { code, name: u.name, what: mk + (u.cap ? ' · 시가총액 ' + capTxt(u.cap) : ''), sector: mk, style: null, ext: true });
+    if (u.s) return u.s;
+    const pf = PROFILES[code] || [];
+    const ind = shortInd(pf[0]), prod = String(pf[1] || '').trim();
+    const about = [ind && '업종: ' + ind, prod && '주요 제품: ' + prod.replace(/\s*[,;]\s*/g, ', ').replace(/[ .]+$/, '')].filter(Boolean).join('\n');
+    return (u.s = { code, name: u.name, what: ind || (mk + (u.cap ? ' · 시가총액 ' + capTxt(u.cap) : '')), about, sector: ind || mk, market: mk, style: null, ext: true });
   }
   // Price data in the same shape as data/prices.json: live price from the universe, daily closes from data/hist.
   function extPr(code) {
@@ -183,7 +192,7 @@
     }, () => { HIST[code] = { none: true }; });
   }
   function setUniverse(u) {
-    UNI = ((u && u.stocks) || []).map((r) => ({ code: r[0], name: r[1], market: r[2], last: r[3], chg: r[4], cap: r[5] }));
+    UNI = ((u && u.stocks) || []).map((r) => ({ code: r[0], name: r[1], market: r[2], last: r[3], chg: r[4], cap: r[5], tv: r[6] || 0 }));
     UNIMAP = {};
     for (const x of UNI) UNIMAP[x.code] = x;
     SINDEX = null;
@@ -305,10 +314,10 @@
         S.kRealized += kVal - h.invested;
         delete S.holdings[s.code];
         S.trades.push({ t: 'sell', code: s.code, amt: Math.round(val), price, k, at: Date.now() });
-        toast(s.name + ' 매도! ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap });
+        toast(s.name + ' 매도했어요 · ' + won(val) + ' (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap, kind: 'sell' });
         track('swipe', { code: s.code, dir: 'sell', ret: Math.round((val / h.invested - 1) * 1000) / 10 });
       } else {
-        toast(s.name + ' 계속 들고 갈게요', { undo: snap });
+        toast(s.name + ' 계속 보유해요', { undo: snap, quick: true });
         track('swipe', { code: s.code, dir: 'keep' });
       }
     } else {
@@ -330,14 +339,14 @@
           S.trades.push({ t: 'buy', code: s.code, amt, price, k, at: Date.now() });
           if (S.trades.length > 300) S.trades = S.trades.slice(-300);
           S.day.buy++; S.day.bought.push(s.code);
-          toast(s.name + ' 샀다! ' + man(amt) + ' · ' + fillNote(price), { undo: snap, kind: 'buy' });
+          toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
           view.spent = amt;
           if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
           track('swipe', { code: s.code, dir: 'buy', disc: !!cur.disc, round: S.round, style: s.style });
         }
       } else {
         S.day.pass++;
-        toast(s.name + ' 패스', { undo: snap, quick: true });
+        toast(s.name + ' 패스했어요', { undo: snap, quick: true });
         track('swipe', { code: s.code, dir: 'pass', disc: !!cur.disc, round: S.round, style: s.style });
       }
     }
@@ -363,7 +372,7 @@
       S.trades.push({ t: 'buy', code, amt, price, k, at: Date.now() });
       if (S.trades.length > 300) S.trades = S.trades.slice(-300);
       S.day.buy++; S.day.bought.push(code);
-      toast(s.name + ' 샀다! ' + man(amt) + ' · ' + fillNote(price), { undo: snap, kind: 'buy' });
+      toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
       view.spent = amt;
       if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
       track('trade', { code, dir: 'buy', ext: !!s.ext, src: S.tab });
@@ -376,7 +385,7 @@
       delete S.holdings[code];
       S.holdQueue = S.holdQueue.filter((c) => c !== code);
       S.trades.push({ t: 'sell', code, amt: Math.round(val), price, k, at: Date.now() });
-      toast(s.name + ' 매도! ' + won(val) + ' 돌아왔어요 (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap });
+      toast(s.name + ' 매도했어요 · ' + won(val) + ' (' + pct((val / h.invested - 1) * 100) + ')', { undo: snap, kind: 'sell' });
       track('trade', { code, dir: 'sell', ext: !!s.ext, src: S.tab, ret: Math.round((val / h.invested - 1) * 1000) / 10 });
     }
     save();
@@ -485,7 +494,7 @@
   let RACE = [];
   const mdOf = (d) => +d.slice(2, 4) + '/' + +d.slice(4, 6);
   const leadTxt = (lead) => (Math.abs(lead) < 0.05 ? '막상막하' : lead > 0 ? lead.toFixed(1) + '%p 앞섬' : (-lead).toFixed(1) + '%p 뒤짐');
-  function raceHTML(P) {
+  function raceHTML(P, picks = '') {
     const pts = raceSeries(P);
     RACE = pts;
     if (!pts.length) return '';
@@ -511,8 +520,8 @@
     let streak = 0;
     for (let k = days.length - 1; k >= 0 && days[k] > 0.005; k--) streak++;
     const score = days.length >= 2
-      ? `<div class="race-score"><div class="rs-t"><span>하루씩 따져보면</span><b class="num">${days.length}일 중 ${wins}일 이겼어요${streak >= 2 ? ` · ${streak}일 연속` : ''}</b></div>
-          <div class="rs-dots" aria-hidden="true">${days.slice(-24).map((d) => `<i class="${d > 0.005 ? 'w' : d < -0.005 ? 'l' : 'e'}"></i>`).join('')}</div></div>` : '';
+      ? `<div class="brk-h"><b>하루씩 보면</b><span class="num">${days.length}일 중 <em>${wins}일</em> 이겼어요${streak >= 2 ? ` · ${streak}일 연속` : ''}</span></div>
+          <div class="rs-dots" aria-hidden="true">${days.slice(-24).map((d) => `<i class="${d > 0.005 ? 'w' : d < -0.005 ? 'l' : 'e'}"></i>`).join('')}</div>` : '';
     const best = pts.reduce((a, q) => (q.me - q.ks > a.me - a.ks ? q : a), pts[0]);
     const peak = pts.length >= 4 && best !== last && best.me - best.ks >= 0.3
       ? `<div class="race-note num">가장 크게 앞섰던 날은 ${mdOf(best.d)} (${(best.me - best.ks).toFixed(1)}%p)</div>` : '';
@@ -547,7 +556,7 @@
         <div class="rr-day"><b class="rr-d">오늘</b><span class="rr-l">${leadTxt(lead)}</span>${scrub ? '<em class="race-tip">그래프를 눌러 날짜별로 보기</em>' : ''}</div>
         <div class="race-legend"><span><i class="me"></i>나 <b class="rr-me" style="color:${colorOf(P.my)}">${pct(P.my)}</b></span><span><i class="ks"></i>코스피 (같은 날 샀다면) <b class="rr-ks" style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></span></div>
       </div>
-      ${score}${peak}
+      ${score || picks ? `<div class="brks">${score ? `<section class="brk" aria-label="하루씩 보면">${score}${peak}</section>` : ''}${picks ? `<section class="brk" aria-label="종목별로 보면">${picks}</section>` : ''}</div>` : ''}
     </div>`;
   }
   // Touch or drag across the race chart to read any day.
@@ -660,7 +669,8 @@
     return `<div class="insight">
       <div class="range">
         <div class="irow"><span>1년 가격대 속 지금</span><b>${esc(where)}</b></div>
-        <div class="range-line num"><span>${axisPrice(lo)}</span><div class="range-bar" aria-hidden="true"><i style="left:${posPct.toFixed(0)}%"></i></div><span>${axisPrice(hi)}</span></div>
+        <div class="range-bar" aria-hidden="true"><i style="left:${posPct.toFixed(0)}%"></i></div>
+        <div class="range-ends num"><span><em>1년 최저</em>${priceTxt(lo)}</span><span><em>1년 최고</em>${priceTxt(hi)}</span></div>
         <div class="irow"><span>하루 평균 움직임</span><b class="num">±${avgMove.toFixed(1)}% <em style="color:${mood[1]}">${mood[0]}</em></b></div>
       </div>
     </div>`;
@@ -677,7 +687,9 @@
       const h = S.holdings[s.code];
       const v = h.shares * p.last;
       const r = (v / h.invested - 1) * 100;
-      mid = `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#F2F3F6' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
+      mid = SKIN
+        ? `<div class="myrow num"><span>내 수익률</span><b style="color:${colorOf(r)}">${pct(r)}</b><em>${won(h.invested)} → ${won(v)}</em></div>`
+        : `<div class="holdbox" style="background:${Math.abs(r) < 0.05 ? '#F2F3F6' : r > 0 ? '#FCE8E8' : '#E7EEFB'}"><div class="t">내가 산 가격 대비</div><div class="r num" style="color:${colorOf(r)}">${pct(r)}</div><div class="t num">${won(h.invested)} 샀는데 지금 ${won(v)}</div></div>`;
     }
     let bottom = '';
     if (cur.hold) bottom += kpisHTML(s.code) + newsHTML(s.code, false);
@@ -701,7 +713,7 @@
     const back = `<div class="face back" aria-hidden="${!view.flipped}">
       <div class="bhead">${logoHTML(s)}<div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.sector)} · ${esc(styleName(s.style))}</div></div>
         <button type="button" class="flipbtn" data-act="flip" aria-label="카드 앞면으로 돌아가기"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>앞면</button></div>
-      <div class="btabs" role="group" aria-label="자세히 보기"><button type="button" data-act="backTab" data-v="nums" aria-pressed="${bt === 'nums'}">숫자</button><button type="button" data-act="backTab" data-v="news" aria-pressed="${bt === 'news'}">뉴스${nNews ? ` <i>${nNews}</i>` : ''}</button></div>
+      <div class="btabs" role="group" aria-label="자세히 보기"><button type="button" data-act="backTab" data-v="nums" aria-pressed="${bt === 'nums'}">분석</button><button type="button" data-act="backTab" data-v="news" aria-pressed="${bt === 'news'}">뉴스${nNews ? ` <i>${nNews}</i>` : ''}</button></div>
       <div class="bbody">${bt === 'news'
         ? (newsHTML(s.code, true) || '<p class="bempty">요즘 이 종목 이름이 들어간 새 뉴스가 없어요.</p>')
         : `${h ? `<div class="bmine num"><span>내가 산 금액 ${won(h.invested)}</span><b>지금 ${won(h.shares * p.last)}</b></div>` : ''}
@@ -730,18 +742,19 @@
     const badge = cur.hold ? '보유 중' : cur.disc ? '새로운 발견' : S.trial ? styleName(s.style) : '내 스타일 · ' + styleName(s.style);
     const head = `<div class="shead">${logoHTML(s)}
         <div class="sh-t"><div class="cname">${esc(s.name)}</div><div class="cwhat">${esc(s.what)}</div></div>
-        <button type="button" class="flipbtn" data-act="flip" aria-label="숫자와 뉴스 자세히 보기">자세히<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button></div>`;
-    const price = `<div class="sprice num"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${badge}</span></div>`;
+        <button type="button" class="flipbtn" data-act="flip" aria-label="분석과 뉴스 자세히 보기">자세히<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button></div>`;
+    const longPx = priceTxt(p.last).length >= 10;
+    const price = `<div class="sprice num${longPx ? ' long' : ''}"><span class="p">${priceTxt(p.last)}</span><span class="chg ${dir}">${ch >= 0 ? '▲' : '▼'} ${pct(ch)}</span><span class="s">${marketOpen() ? '오늘' : '마지막 종가'}</span><span class="sbadge${cur.disc ? ' disc' : ''}">${longPx ? String(badge).replace('내 스타일 · ', '') : badge}</span></div>`;
     const good = esc((s.good || s.hl || [''])[0]), risk = esc((s.risk || [''])[0]);
-    const take = cur.hold ? kpisHTML(s.code)
-      : SKIN === 'c'
+    const about = s.about ? `<div class="about"><b>${s.style === 'etf' || /펀드/.test(s.what || '') ? '어떤 상품' : '어떤 회사'}</b><p>${esc(s.about)}</p></div>` : '';
+    const take = SKIN === 'c'
         ? `<div class="duo"><div class="du good"><b>좋은 점</b><span>${good}</span></div><div class="du risk"><b>조심할 점</b><span>${risk}</span></div></div>`
         : `<div class="take"><div class="tk good"><b>좋은 점</b><span>${good}</span></div><div class="tk risk"><b>조심할 점</b><span>${risk}</span></div></div>`;
-    const more = cur.hold ? '' : '<div class="more">카드를 탭하면 숫자·뉴스가 나와요</div>';
+    const more = '<div class="more">카드를 탭하면 분석·뉴스가 나와요</div>';
     const lum = (hex) => { const n = parseInt(String(hex).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
     const bc = s.color || monoColor(s.sector);
     const top = SKIN === 'c' ? `<div class="cpanel">${head}${price}${chart(p)}</div>${mid}`
-      : SKIN === 'd' ? `<div class="cband${lum(bc) > 0.62 ? ' light' : ''}" style="--bc:${esc(bc)}">${head}</div>${price}${mid}${chart(p)}`
+      : SKIN === 'd' ? `<div class="cband${lum(bc) > 0.62 ? ' light' : ''}" style="--bc:${esc(bc)}">${head}</div>${price}${about}${mid}${chart(p)}`
       : `${head}${price}${mid}${chart(p)}`;
     return `<div class="face front focus skin skin-${SKIN} ${dir}" aria-hidden="${!!view.flipped}">${top}${take}${more}</div>`;
   }
@@ -757,7 +770,7 @@
   function tabs() {
     const cur = (t) => (S.tab === t ? ' aria-current="page"' : '');
     return `<nav class="tabs" aria-label="메뉴">
-      <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>카드</button>
+      <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>픽</button>
       <button type="button" data-act="tab" data-v="search"${cur('search')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>검색</button>
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
     </nav>`;
@@ -767,9 +780,11 @@
     const cur = current();
     let head;
     if (cur && cur.hold) {
-      head = `<div class="deck-head"><span>보유종목 먼저 확인해요 · ${S.holdTotal - S.holdQueue.length + 1}/${S.holdTotal}</span><button type="button" class="chip-btn" data-act="skipHolds">넘기기</button></div>`;
+      const at = S.holdTotal - S.holdQueue.length + 1;
+      head = `<div class="deck-head hold"><div class="hh"><em>내 보유종목</em><b class="num">${at}<i>/${S.holdTotal}</i></b><span>팔지, 들고 갈지 정해요</span></div><button type="button" class="chip-btn" data-act="skipHolds">건너뛰기</button></div>
+        <div class="hprog" aria-hidden="true">${Array.from({ length: Math.min(S.holdTotal, 12) }, (_, i) => `<i class="${i < Math.round(at * Math.min(S.holdTotal, 12) / S.holdTotal) ? 'on' : ''}"></i>`).join('')}</div>`;
     } else {
-      head = `<div class="deck-head"><span>오늘의 카드 · ${Math.min(S.pos + 1, S.deck.length)}/${S.deck.length}</span><span class="sub">탭하면 뒤집어요 · 매수는 ${man(CFG.buyAmount)}씩</span></div>`;
+      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">한 번에 ${man(CFG.buyAmount)}씩 사요</span></div>`;
     }
     let stage;
     if (cur) {
@@ -787,8 +802,8 @@
     }
     const actions = cur
       ? `<div class="actions">
-          <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}">${cur.hold ? '보류' : '패스'}</button>
-          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</button>
+          <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}"><svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>${cur.hold ? '보류' : '패스'}</span></button>
+          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${!cur.hold && S.cash < CFG.buyAmount ? '' : '<svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>'}<span>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</span></button>
         </div>`
       : '<div style="height:12px"></div>';
     return `<div class="deck-wrap${SKIN ? ' sk-' + SKIN : ''}">${PREVIEW ? skinBar() : ''}${head}<div class="stage">${stage}</div>${actions}</div>`;
@@ -801,35 +816,70 @@
   let SINDEX = null;
   function searchIndex() {
     if (SINDEX) return SINDEX;
-    const list = UNI.map((u) => ({ code: u.code, name: u.name, cap: u.cap, market: u.market ? '코스닥' : '코스피' }));
-    for (const s of STOCKS) if (!UNIMAP[s.code] && pr(s.code)) list.push({ code: s.code, name: s.name, cap: 0, market: s.style === 'etf' ? 'ETF' : '코스피' });
+    const list = UNI.map((u) => ({ code: u.code, name: u.name, cap: u.cap, tv: u.tv || 0, market: u.market ? '코스닥' : '코스피' }));
+    for (const s of STOCKS) if (!UNIMAP[s.code] && pr(s.code)) list.push({ code: s.code, name: s.name, cap: 0, tv: 0, market: s.style === 'etf' ? 'ETF' : '코스피' });
     for (const x of list) { x.key = normQ(x.name); x.cho = choOf(x.key); }
     return (SINDEX = list);
   }
   const chgOf = (code) => { const p = pr(code); return p && p.prevClose ? (p.last / p.prevClose - 1) * 100 : 0; };
-  const SORTS = [['cap', '시가총액순'], ['up', '많이 오른'], ['down', '많이 내린']];
+  // A small three-month line beside each search row; drawn once the stock's history is in memory.
+  function sparkSVG(code) {
+    const p = pr(code);
+    const cl = p && p.closes ? p.closes.slice(-60) : [];
+    if (cl.length < 5) return '';
+    const mn = Math.min(...cl), mx = Math.max(...cl), sp = mx - mn || 1;
+    const pts = cl.map((v, i) => (i / (cl.length - 1) * 56).toFixed(1) + ',' + (2 + (1 - (v - mn) / sp) * 20).toFixed(1)).join(' ');
+    const d = cl[cl.length - 1] - cl[0];
+    return `<svg viewBox="0 0 56 24" width="56" height="24" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${d > 0 ? '#CC0000' : d < 0 ? '#1F5FD1' : '#9AA0AA'}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+  function fillSparks() {
+    document.querySelectorAll('.spark:empty').forEach((el) => {
+      const code = el.dataset.c;
+      if (inPool(code)) return;
+      if (HIST[code]) { if (HIST[code].loading) { clearTimeout(view.sparkT); view.sparkT = setTimeout(fillSparks, 500); } else if (!HIST[code].none) el.innerHTML = sparkSVG(code); return; }
+      loadHist(code).then(() => { if (el.isConnected) el.innerHTML = sparkSVG(code); });
+    });
+  }
+  // Browse tabs. "issue" = traded unusually heavily for its size today (trading value / market cap), from the day's own data.
+  const SORTS = [['recent', '최근 본'], ['issue', '지금 이슈'], ['tv', '거래 많은'], ['up', '많이 오른'], ['down', '많이 내린'], ['cap', '시가총액']];
+  const SORT_NOTE = { issue: '오늘 회사 크기에 비해 거래가 유난히 몰린 종목이에요', tv: '오늘 거래대금이 큰 순서예요', recent: '' };
   function searchResults() {
     const all = searchIndex();
     const q = normQ(view.q);
-    let list, head = '';
+    let list, head = '', onlyCho = false;
     if (q) {
-      const onlyCho = [...q].every((ch) => CHO.includes(ch));
+      onlyCho = [...q].every((ch) => CHO.includes(ch));
       list = all.filter((x) => (onlyCho ? x.cho.includes(q) : x.key.includes(q)) || x.code.startsWith(q))
         .sort((a, b) => (b.key.startsWith(q) - a.key.startsWith(q)) || (b.cap - a.cap)).slice(0, 40);
-      if (!list.length) return `<div class="empty">'${esc(view.q.trim())}'에 맞는 종목이 없어요. 지금은 코스피·코스닥 시가총액 상위 ${all.length}종목을 찾을 수 있어요.</div>`;
+      if (!list.length) return `<div class="empty">'${esc(view.q.trim())}'에 맞는 종목이 없어요. 코스피·코스닥 ${all.length.toLocaleString('ko-KR')}종목 중에서 찾고 있어요.</div>`;
     } else {
-      const sort = view.sort || 'cap';
+      const recent = (S.recent || []).map((c) => all.find((x) => x.code === c)).filter(Boolean);
+      const hasTv = all.some((x) => x.tv > 0);
+      const tabs = SORTS.filter(([id]) => (id !== 'recent' || recent.length) && ((id !== 'issue' && id !== 'tv') || hasTv));
+      let sort = view.sort || (recent.length ? 'recent' : hasTv ? 'issue' : 'cap');
+      if (!tabs.some(([id]) => id === sort)) sort = tabs[0][0];
       list = all.slice();
-      if (sort === 'cap') list.sort((a, b) => b.cap - a.cap);
-      else list.sort((a, b) => (sort === 'up' ? chgOf(b.code) - chgOf(a.code) : chgOf(a.code) - chgOf(b.code)));
+      if (sort === 'recent') list = recent;
+      else if (sort === 'cap') list.sort((a, b) => b.cap - a.cap);
+      else if (sort === 'tv') list.sort((a, b) => b.tv - a.tv);
+      else if (sort === 'issue') list = list.filter((x) => x.cap >= 1000 && x.tv > 0).sort((a, b) => b.tv / b.cap - a.tv / a.cap);
+      else { list = list.filter((x) => x.cap >= 300 || !x.cap); list.sort((a, b) => (sort === 'up' ? chgOf(b.code) - chgOf(a.code) : chgOf(a.code) - chgOf(b.code))); }
       list = list.slice(0, 30);
-      head = `<div class="schips" role="group" aria-label="정렬">${SORTS.map(([id, label]) => `<button type="button" class="pchip" data-act="sort" data-v="${id}" aria-pressed="${id === sort}">${label}</button>`).join('')}</div>`;
+      head = `<div class="schips" role="group" aria-label="목록 고르기">${tabs.map(([id, label]) => `<button type="button" class="pchip" data-act="sort" data-v="${id}" aria-pressed="${id === sort}">${label}</button>`).join('')}</div>${SORT_NOTE[sort] ? `<p class="snote">${SORT_NOTE[sort]}</p>` : ''}`;
     }
-    return head + list.map((x) => {
+    setTimeout(fillSparks, 0);
+    const raw = String(view.q || '').trim();
+    const mark = (name) => {
+      if (!q || onlyCho) return esc(name);
+      const i = name.toLowerCase().indexOf(raw.toLowerCase());
+      return i < 0 ? esc(name) : esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + raw.length)) + '</mark>' + esc(name.slice(i + raw.length));
+    };
+    return head + '<div class="slist">' + list.map((x) => {
       const p = priceOf(x.code), c = chgOf(x.code);
       const s = stock(x.code) || { code: x.code, name: x.name, sector: x.market };
-      return `<button type="button" class="hrow srow" data-act="detailCode" data-v="${esc(x.code)}">${logoHTML(s)}<div class="hmain"><div class="n">${esc(x.name)}${S.holdings[x.code] ? '<em class="own">보유</em>' : ''}</div><div class="m num">${esc(x.code)} · ${esc(x.market)}</div></div><div class="rt num"><div class="n">${p ? priceTxt(p) : '-'}</div><div class="m" style="color:${colorOf(c)}">${pct(c)}</div></div></button>`;
-    }).join('');
+      const sub = s.ext ? (s.sector && s.sector !== s.market ? s.sector : x.market) : (s.sector || x.market);
+      return `<button type="button" class="srow" data-act="detailCode" data-v="${esc(x.code)}">${logoHTML(s)}<div class="hmain"><div class="n">${mark(x.name)}${S.holdings[x.code] ? '<em class="own">보유</em>' : ''}</div><div class="m">${esc(sub)}</div></div><span class="spark" data-c="${esc(x.code)}">${sparkSVG(x.code, c)}</span><div class="rt num"><div class="n">${p ? priceTxt(p) : '-'}</div><div class="m ${c > 0.005 ? 'up' : c < -0.005 ? 'down' : ''}">${c > 0.005 ? '▲ ' : c < -0.005 ? '▼ ' : ''}${pct(c).replace(/^[+-]/, '')}</div></div></button>`;
+    }).join('') + '</div>';
   }
   function searchTab() {
     return `<div class="scroll search">
@@ -847,16 +897,20 @@
       : fresh ? '아직 시작 전이에요. ' + nextOpen() + ' 장이 열리면 첫 성적이 나와요'
       : Math.abs(gap) < 0.05 ? '코스피와 비슷하게 가고 있어요'
       : gap > 0 ? '코스피보다 ' + gap.toFixed(1) + '%p 앞서고 있어요' : '코스피보다 ' + (-gap).toFixed(1) + '%p 뒤처지고 있어요';
+    const PIEC = ['#CC0000', '#1F5FD1', '#F5A300', '#0B8A5A', '#7048E8'];
+    const multi = P.rows.length >= 2 && P.value > 0;
     const rows = P.rows.length
-      ? P.rows.map((r) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">산 금액 ${won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div>${r.kret === null || fresh ? '' : `<div class="vk ${r.ret - r.kret > 0.05 ? 'w' : r.ret - r.kret < -0.05 ? 'l' : ''}">코스피 대비 ${(r.ret - r.kret >= 0 ? '+' : '') + (r.ret - r.kret).toFixed(1)}%p</div>`}</div></button>`).join('')
+      ? P.rows.map((r, i) => `<button type="button" class="hrow" data-act="detailCode" data-v="${esc(r.code)}">${multi ? `<i class="hkey" style="background:${PIEC[i] || '#C5CAD3'}" aria-hidden="true"></i>` : ''}${logoHTML(stock(r.code) || { code: r.code, name: r.name, sector: '' })}<div class="hmain"><div class="n">${esc(r.name)}</div><div class="m num">${multi ? '비중 ' + ((r.value / P.value) * 100).toFixed(0) + '% · ' + man(r.invested) + ' 매수' : '산 금액 ' + won(r.invested)}</div></div><div class="rt num"><div class="n">${won(r.value)}</div><div class="m" style="color:${colorOf(r.ret)};font-weight:700">${pct(r.ret)}</div>${r.kret === null || fresh ? '' : `<div class="vk ${r.ret - r.kret > 0.05 ? 'w' : r.ret - r.kret < -0.05 ? 'l' : ''}">코스피 대비 ${(r.ret - r.kret >= 0 ? '+' : '') + (r.ret - r.kret).toFixed(1)}%p</div>`}</div></button>`).join('')
       : '<div class="empty">아직 산 종목이 없어요. 카드를 오른쪽으로 넘기거나 검색에서 골라 사보세요.</div>';
     const cmp = fresh ? [] : P.rows.filter((r) => r.kret !== null);
     const beat = cmp.filter((r) => r.ret - r.kret > 0.05).length;
     const top = cmp.slice().sort((a, b) => (b.ret - b.kret) - (a.ret - a.kret));
+    const dOf = (r) => r.ret - r.kret, sg = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + '%p';
+    const lastP = top[top.length - 1];
     const picks = cmp.length >= 2
-      ? `<div class="picks"><div class="pk-t"><span>지금 들고 있는 종목</span><b class="num">${cmp.length}개 중 ${beat}개가 코스피를 이기는 중</b></div>
+      ? `<div class="brk-h"><b>종목별로 보면</b><span class="num">${cmp.length}개 중 <em>${beat}개</em>가 코스피를 이겨요</span></div>
           <div class="pk-bar" aria-hidden="true"><i style="flex:${beat}"></i><em style="flex:${cmp.length - beat}"></em></div>
-          <div class="pk-two num"><span>효자 <b>${esc(top[0].name)}</b> ${(top[0].ret - top[0].kret >= 0 ? '+' : '') + (top[0].ret - top[0].kret).toFixed(1)}%p</span><span>아픈 손가락 <b>${esc(top[top.length - 1].name)}</b> ${(top[top.length - 1].ret - top[top.length - 1].kret >= 0 ? '+' : '') + (top[top.length - 1].ret - top[top.length - 1].kret).toFixed(1)}%p</span></div></div>` : '';
+          <div class="pk-two num"><div><span>가장 앞선 종목</span><b>${esc(top[0].name)}</b><em class="${dOf(top[0]) >= 0 ? 'w' : 'l'}">${sg(dOf(top[0]))}</em></div><div><span>${dOf(lastP) < -0.05 ? '가장 뒤처진 종목' : '가장 덜 앞선 종목'}</span><b>${esc(lastP.name)}</b><em class="${dOf(lastP) >= 0 ? 'w' : 'l'}">${sg(dOf(lastP))}</em></div></div>` : '';
     const survey = '';
     let donut = '';
     if (P.rows.length >= 2 && P.value > 0) {
@@ -867,27 +921,28 @@
       if (rest.length) parts.push({ name: `그 외 ${rest.length}종목`, v: rest.reduce((a, r) => a + r.value, 0), c: '#C5CAD3' });
       let off = 0;
       const arcs = parts.map((q) => { const len = (q.v / P.value) * C; const a = `<circle cx="50" cy="50" r="${R}" fill="none" stroke="${esc(q.c)}" stroke-width="13" stroke-dasharray="${Math.max(0, len - 1.2).toFixed(2)} ${(C - Math.max(0, len - 1.2)).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`; off += len; return a; }).join('');
-      donut = `<section class="panel mix" aria-label="보유 비중">
+      donut = `<div class="mix" aria-label="보유 비중">
         <div class="mix-pie"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${arcs}</g></svg><div class="mix-c num"><span>주식</span><b>${man(P.value)}</b></div></div>
         <div class="mix-l num">${parts.map((q) => `<div><i style="background:${esc(q.c)}"></i><span>${esc(q.name)}</span><b>${((q.v / P.value) * 100).toFixed(0)}%</b></div>`).join('')}</div>
-        <div class="mix-f num">가상머니 ${won(S.cash)} 포함 총자산 <b>${won(P.total)}</b></div>
-      </section>`;
+      </div>`;
     }
     return `<div class="scroll">
       ${survey}
       <section class="panel" aria-label="내 수익률">
-        <div class="label">내 수익률</div>
-        <div class="ret num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
-        <div class="label num">손익 ${(P.pnl >= 0 ? '+' : '') + won(P.pnl)} · 총 산 금액 ${won(S.investedEver)}</div>
-        ${asOf() ? `<div class="asof num">${asOf()}</div>` : ''}
+        <div class="rethead">
+          <div class="rh-l"><div class="label">내 수익률</div><div class="ret num" style="color:${colorOf(P.my)}">${pct(P.my)}</div></div>
+          <dl class="rh-r num">
+            <div><dt>손익</dt><dd style="color:${colorOf(P.pnl)}">${(P.pnl >= 0 ? '+' : '') + won(P.pnl)}</dd></div>
+            <div><dt>산 금액</dt><dd>${won(S.investedEver)}</dd></div>
+            ${asOf() ? `<p class="asof">${asOf()}</p>` : ''}
+          </dl>
+        </div>
         <div class="sep"></div>
-        ${S.investedEver ? raceHTML(P) : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
-        <div class="vsline">${vs}</div>
-        ${picks}
+        ${S.investedEver ? raceHTML(P, picks) : `<div class="vs num"><span>나</span><b>${pct(P.my)}</b></div><div class="vs num"><span>코스피 (같은 날 샀다면)</span><b>${pct(P.kospi)}</b></div>`}
+        ${!S.investedEver || fresh ? `<div class="vsline">${vs}</div>` : ''}
       </section>
       <div class="sec-title"><b>보유 종목</b><span class="num">남은 가상머니 ${won(S.cash)}</span></div>
-      ${donut}
-      ${rows}
+      ${P.rows.length ? `<section class="panel hold" aria-label="보유 종목">${donut}<div class="hlist">${rows}</div><div class="mix-f num">가상머니 ${won(S.cash)} 포함 총자산 <b>${won(P.total)}</b></div></section>` : rows}
       <div class="sec-title"><b>내 기록</b><span class="num">${streak() > 1 ? streak() + '일 연속 · ' : ''}${S.visitDays.length}일 접속 · 스와이프 ${S.swipes}번</span></div>
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
@@ -919,11 +974,11 @@
     } else {
       const cap = capShort(m.marketCap);
       const per = m.per;
-      tiles.push({ k: '회사 크기', v: cap || '-', d: '시가총액' });
+      tiles.push({ k: '시가총액', v: cap || '-', d: '회사 전체의 값' });
       tiles.push({ k: 'PER', v: per != null ? per.toFixed(1) + '배' : '-', d: per == null ? '계산 안 돼요(적자 등)' : per < 10 ? '이익 대비 싼 편' : per < 25 ? '보통' : '이익 대비 비싼 편' });
       tiles.push({ k: '배당', v: m.divYield ? m.divYield.toFixed(1) + '%' : '없음', d: m.divYield ? '1년 기준' : '배당을 안 줘요' });
     }
-    return `<div class="kpis">${tiles.map((t) => `<div class="kpi${t.wide ? ' wide' : ''}"><div class="k">${esc(t.k)}</div><div class="v num">${esc(t.v)}</div>${t.d ? `<div class="d">${esc(t.d)}</div>` : ''}</div>`).join('')}</div>`;
+    return `<div class="kpis">${tiles.map((t, i) => `<div class="kpi k${i}${t.wide ? ' wide' : ''}"><div class="k">${esc(t.k)}</div><div class="v num">${esc(t.v)}</div>${t.d ? `<div class="d">${esc(t.d)}</div>` : ''}</div>`).join('')}</div>`;
   }
   const newsDate = (d) => (d && d.length === 8 ? +d.slice(4, 6) + '/' + +d.slice(6, 8) : '');
   function newsHTML(code, all) {
@@ -952,10 +1007,8 @@
       { k: '3개월 수익률', v: fmtR(p.ret3m), d: '세 달 전에 샀다면' },
       { k: '1년 수익률', v: fmtR(p.ret1y), d: '1년 전에 샀다면' },
       { k: '1년 최고가 대비', v: fromHigh == null ? '-' : pct(fromHigh), d: '최고점에서 얼마나 내려왔나' },
-      { k: '1년 최고가', v: p.high52 ? priceTxt(p.high52) : '-', d: '최근 1년 중 가장 비쌌던 값' },
-      { k: '1년 최저가', v: p.low52 ? priceTxt(p.low52) : '-', d: '최근 1년 중 가장 쌌던 값' },
     ];
-    return `<div class="stats">${stats.map((x) => `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
+    return `<div class="stats">${stats.map((x) => `<div class="stat${/^\+\d/.test(x.v) ? ' up' : /^-\d/.test(x.v) ? ' down' : ''}"><div class="k">${esc(x.k)}</div><div class="v num" style="${/^[+-]\d/.test(x.v) ? 'color:' + (x.v.startsWith('-') ? DOWN : UP) : ''}">${esc(x.v)}</div><div class="d">${esc(x.d)}</div></div>`).join('')}</div>`;
   }
 
   function askSheet() {
@@ -977,7 +1030,7 @@
     const st = streak();
     const line = (label, r) => `<div class="rp-row"><span>${label}</span><b>${esc(r.name)}</b><b class="num" style="color:${colorOf(r.ret)}">${pct(r.ret)}</b></div>`;
     return `<div class="sheet-bg"><div class="sheet report" role="dialog" aria-modal="true" aria-label="오늘의 성적표">
-      <div class="rp-k">${st > 1 ? st + '일 연속 접속 · ' : ''}오늘의 성적표</div>
+      <div class="rp-head"><span class="rp-date num">${(() => { const d = new Date(today() + 'T00:00:00Z'); return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + '일월화수목금토'[d.getUTCDay()] + '요일'; })()}</span><h2 class="rp-title">오늘의 성적표</h2>${st > 1 ? `<span class="rp-streak num">${st}일 연속 접속</span>` : ''}</div>
       <div class="rp-big num" style="color:${colorOf(P.my)}">${pct(P.my)}</div>
       <div class="rp-verdict ${gap > 0.05 ? 'win' : gap < -0.05 ? 'lose' : ''}">${verdict}</div>
       <div class="rp-vs num"><div><span>나</span><b style="color:${colorOf(P.my)}">${pct(P.my)}</b></div><div><span>코스피</span><b style="color:${colorOf(P.kospi)}">${pct(P.kospi)}</b></div><div><span>보유</span><b>${P.rows.length}종목</b></div></div>
@@ -998,15 +1051,18 @@
     const val = h ? h.shares * p.last : 0;
     const mine = h ? `<div class="mybox num"><div><span>내가 산 금액</span><b>${won(h.invested)}</b></div><div><span>지금</span><b>${won(val)}</b></div><div><span>수익률</span><b style="color:${colorOf((val / h.invested - 1) * 100)}">${pct((val / h.invested - 1) * 100)}</b></div></div>` : '';
     const short = S.cash < CFG.buyAmount;
+    const nNews = ((FUND[code] || {}).news || []).length;
     return `<div class="sheet-bg" data-act="closeDetail"><div class="sheet stock" role="dialog" aria-modal="true" aria-label="${esc(s.name)}">
       <div class="sheet-head"><div class="sh-id">${logoHTML(s)}<div><b>${esc(s.name)}</b><span class="num">${esc(code)} · ${esc(s.what)}</span></div></div><button type="button" class="close" data-act="closeDetail">닫기</button></div>
       <div class="sh-price num"><b>${priceTxt(p.last)}</b><span class="chg" style="color:${colorOf(c)}">${c > 0.05 ? '▲ ' : c < -0.05 ? '▼ ' : ''}${pct(c)}</span></div>
+      ${s.about ? `<div class="about"><b>어떤 회사</b><p>${esc(s.about)}</p>${s.ext && UNIMAP[code] && UNIMAP[code].cap ? `<em class="num">${esc(s.market)} · 시가총액 ${capTxt(UNIMAP[code].cap)}</em>` : ''}</div>` : ''}
       ${hasHist ? chart(p) : waiting ? '<div class="empty">차트를 불러오는 중이에요…</div>' : ''}
       ${mine}
-      ${kpisHTML(code)}
-      ${hasHist ? statsHTML(code) : ''}
-      ${s.good ? prosHTML(s) : ''}
-      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}지연 시세 · 한 번에 ${man(CFG.buyAmount)}씩 사요</p>
+      <div class="btabs sh-tabs" role="tablist"><button type="button" role="tab" data-act="sheetTab" data-v="nums" aria-pressed="${view.sheetTab !== 'news'}">분석</button><button type="button" role="tab" data-act="sheetTab" data-v="news" aria-pressed="${view.sheetTab === 'news'}">뉴스${nNews ? `<i class="num">${nNews}</i>` : ''}</button></div>
+      ${view.sheetTab === 'news' ? (newsHTML(code, true) || '<div class="empty">최근에 이 종목 이름이 들어간 기사를 찾지 못했어요.</div>') : `${kpisHTML(code)}
+      ${hasHist ? statsHTML(code) + insightHTML(p) : ''}
+      ${s.good ? prosHTML(s) : ''}`}
+      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}씩 사요</p>
       <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
   }
@@ -1019,7 +1075,7 @@
       html = `<main class="screen">
         <div class="brand">${logo(36)}Jupick</div>
         <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:18px">
-          <div class="hero" aria-hidden="true"><div class="back"></div><div class="front"><svg width="140" height="60" viewBox="0 0 140 60"><polyline points="0,50 20,44 40,47 60,30 80,34 100,18 120,22 140,6" fill="none" stroke="#CC0000" stroke-width="3" stroke-linejoin="round"/></svg>오른쪽으로 넘기면 매수!</div></div>
+          <div class="hero" aria-hidden="true"><div class="back"></div><div class="front"><div class="hband"><img src="assets/logos/003230.png" alt="" width="30" height="30"><b>삼양식품</b></div><p>불닭볶음면을 만드는 라면 회사</p><svg width="140" height="52" viewBox="0 0 140 52"><polyline points="0,44 18,40 34,43 52,30 70,33 88,20 106,24 122,12 140,6" fill="none" stroke="#CC0000" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><i class="hstamp">매수</i></div></div>
           <h1>주식, 넘기면서<br>골라보세요</h1>
           <p class="lead">매일 받는 가상머니로 사고팔아 보고, 내 감이 코스피보다 나은지 확인해요. 진짜 돈은 안 들어요.</p>
         </div>
@@ -1069,10 +1125,10 @@
     clearTimeout(view.toastTimer);
     view.undo = o.undo || null;
     $toast.className = 'toast' + (o.kind ? ' ' + o.kind : '');
-    const ic = o.kind === 'buy' ? '<i class="tic buy" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>' : '';
+    const ic = (o.kind === 'buy' || o.kind === 'sell') ? '<i class="tic" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>' : '';
     $toast.innerHTML = ic + '<span>' + esc(msg) + '</span>' + (o.undo ? '<button type="button" class="undo" data-act="undo">되돌리기</button>' : '');
     $toast.hidden = false;
-    view.toastTimer = setTimeout(() => { $toast.hidden = true; view.undo = null; }, o.undo ? 3200 : 2600);
+    view.toastTimer = setTimeout(() => { $toast.hidden = true; view.undo = null; }, o.quick ? 1500 : o.undo ? 3000 : 2600);
   }
   $toast.addEventListener('click', (e) => { if (e.target.closest('[data-act="undo"]')) undo(); });
 
@@ -1092,7 +1148,7 @@
     const steps = [
       hide('.crowd'), plotH(120), hide('.more'), hide('.kpi .d'), plotH(92), plotH(78), hide('.news'), hide('.cwhat'),
       hide('.pc .pl:nth-of-type(n+3)'), hide('.kpis'), plotH(60), hide('.hl:nth-of-type(n+2)'),
-      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'),
+      () => face.classList.add('compact'), hide('.pchips'), hide('.pros'), hide('.xlab'), plotH(44), hide('.tags'), hide('.tk.risk'), hide('.range, .ranges'),
     ];
     for (const step of steps) { if (!over()) break; step(); }
     if (plot && !over()) {
@@ -1187,7 +1243,7 @@
   function openDetail(code) {
     const cur = current();
     view.detail = code || (cur && cur.s.code);
-    if (view.detail) track('detail', { code: view.detail });
+    if (view.detail) { track('detail', { code: view.detail }); S.recent = [view.detail].concat((S.recent || []).filter((c) => c !== view.detail)).slice(0, 20); save(); view.sheetTab = 'nums'; }
     render();
     const want = view.detail;
     if (want && !inPool(want) && !HIST[want]) loadHist(want).then(() => { if (view.detail === want) render(); });
@@ -1245,6 +1301,7 @@
     if (a === 'trade') { if (view.detail) trade(view.detail, v); return; }
     if (a === 'sort') { view.sort = v; const box = document.getElementById('sres'); if (box) box.innerHTML = searchResults(); return; }
     if (a === 'flip') { flipCard(); return; }
+    if (a === 'sheetTab') { view.sheetTab = v; render(); return; }
     if (a === 'backTab') { view.backTab = v; track('back_tab', { v }); render(); return; }
     if (a === 'period') { view.period = v; track('period', { v }); render(); return; }
     if (a === 'skipHolds') { track('skip_holds', { left: S.holdQueue.length }); S.holdQueue = []; save(); toast('보유종목은 그대로 두고 새 카드로 갈게요'); render(); return; }
@@ -1351,8 +1408,10 @@
         render();
         if (held.length) Promise.all(held.map(loadHist)).then(render);
       }).catch(() => {});
-      fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); render(); }).catch(() => {});
-      fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = (f && f.stocks) || {}; render(); }).catch(() => {});
+      fetch('data/newsx.json' + bust).then((r) => r.json()).then((j) => { const x = (j && j.stocks) || {}; for (const c in x) if (!FUND[c]) FUND[c] = x[c]; NEWSX = x; render(); }).catch(() => {});
+      fetch('data/profiles.json' + bust).then((r) => r.json()).then((j) => { PROFILES = (j && j.profiles) || {}; UNI.forEach((u) => { u.s = null; }); render(); }).catch(() => {});
+      fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); LOGOSX = new Set((l && l.x) || []); render(); }).catch(() => {});
+      fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = Object.assign({}, NEWSX, (f && f.stocks) || {}); render(); }).catch(() => {});
     } catch (err) {
       $app.innerHTML = '<div class="loading">시세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>';
       return;
