@@ -10,9 +10,9 @@ const KEYS = ['jupick.v1', 'jupick.queue.v1'];
 
 // Market data comes from the live site; the copy inside the app is the offline fallback.
 // logos.json is always the bundled one, because the images it lists are bundled too.
-const LIVE = { 'data/stocks.json': Array.isArray, 'data/prices.json': (j) => !!(j && j.stocks), 'data/fundamentals.json': (j) => !!(j && j.stocks), 'data/profiles.json': (j) => !!(j && j.profiles), 'data/universe.json': (j) => !!(j && Array.isArray(j.stocks)) };
+const LIVE = { 'data/stocks.json': Array.isArray, 'data/prices.json': (j) => !!(j && j.stocks), 'data/fundamentals.json': (j) => !!(j && j.stocks), 'data/newsx.json': (j) => !!(j && j.stocks), 'data/profiles.json': (j) => !!(j && j.profiles), 'data/universe.json': (j) => !!(j && Array.isArray(j.stocks)) };
 // These exist only on the live site, not in the repository; without them the app leaves that part out.
-const LIVE_ONLY = /^data\/(hist\/\w+|newsx)\.json$/;
+const LIVE_ONLY = /^data\/(hist\/\w+|intra|intra\/\w+)\.json$/;
 const webFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const path = typeof input === 'string' ? input.split('?')[0] : '';
