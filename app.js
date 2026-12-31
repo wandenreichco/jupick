@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10 }, window.JUPICK_CONFIG || {});
+  const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10, kakaoRestKey: '' }, window.JUPICK_CONFIG || {});
   // ?next=1 opens a sandbox for trying bigger changes: its own save and no metrics,
   // so it never touches a real user's portfolio or the test numbers.
   const PREVIEW = /[?&]next=1/.test(location.search);
@@ -66,9 +66,22 @@
     return { date: k.toISOString().slice(0, 10), dow: k.getUTCDay(), min: k.getUTCHours() * 60 + k.getUTCMinutes() };
   }
   const today = () => kstParts().date;
+  // Korea Exchange closed days that fall on weekdays (public holidays, substitutes, year-end closing). Update once a year.
+  const KRX_CLOSED = ['2026-12-31', '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-01', '2027-05-03', '2027-05-05', '2027-05-13', '2027-07-19', '2027-08-16', '2027-09-14', '2027-09-15', '2027-09-16', '2027-10-04', '2027-10-11', '2027-12-27', '2027-12-31'];
+  const isTradingDay = (date, dow) => dow >= 1 && dow <= 5 && !KRX_CLOSED.includes(date);
+  const marketDay = () => { const p = kstParts(); return isTradingDay(p.date, p.dow); };
+  // the next day the market opens, counted from tomorrow: { date, label '1/4(월)' }
+  function nextTradingDay() {
+    for (let i = 1; i < 15; i++) {
+      const p = kstParts(new Date(Date.now() + i * 86400000));
+      if (isTradingDay(p.date, p.dow)) return { date: p.date, days: i, label: +p.date.slice(5, 7) + '/' + +p.date.slice(8, 10) + '(' + '일월화수목금토'[p.dow] + ')' };
+    }
+    return { date: '', days: 0, label: '' };
+  }
+  const closedMsg = () => '오늘은 주식시장이 쉬는 날이에요. ' + nextTradingDay().label + '부터 사고팔 수 있어요';
   function marketOpen() {
     const p = kstParts();
-    return p.dow >= 1 && p.dow <= 5 && p.min >= 9 * 60 && p.min < 15 * 60 + 30;
+    return isTradingDay(p.date, p.dow) && p.min >= 9 * 60 && p.min < 15 * 60 + 30;
   }
   const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
@@ -298,6 +311,7 @@
     const price = priceOf(s.code);
     const k = kospiNow();
     const snap = JSON.stringify(S);
+    if (dir === 'right' && !marketDay()) { charge.amt = 0; toast(closedMsg()); track('swipe', { code: s.code, dir: 'closed' }); render(); return; }
     view.flipped = false;
     S.swipes++;
     if (S.trial && (S.swipes === 3 || S.swipes === 10)) view.ask = true;
@@ -339,6 +353,7 @@
           S.trades.push({ t: 'buy', code: s.code, amt, price, k, at: Date.now() });
           if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
           S.day.buy++; S.day.bought.push(s.code);
+          if (kakaoOn() && !S.kakao && !S.loginAsked) { S.loginAsked = true; view.loginAsk = true; }
           toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
           view.spent = amt;
           if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
@@ -372,7 +387,7 @@
   }
   function chargeStart(el) {
     chargeEnd(false);
-    if (S.cash < CFG.buyAmount * 3) return;
+    if (S.cash < CFG.buyAmount * 3 || !marketDay()) return;
     const sp = el.querySelector('span') || el;
     charge.el = el; charge.label = sp.textContent; charge.amt = 0;
     el.classList.add('charging');
@@ -405,6 +420,7 @@
   function trade(code, side) {
     const s = stock(code), price = priceOf(code), k = kospiNow();
     if (!s || !price) return;
+    if (!marketDay()) { charge.amt = 0; toast(closedMsg()); track('trade', { code, dir: side + '_closed' }); return; }
     const snap = JSON.stringify(S);
     const d = today();
     if (!S.day || S.day.date !== d) S.day = { date: d, buy: 0, pass: 0, bought: [] };
@@ -418,6 +434,7 @@
       S.trades.push({ t: 'buy', code, amt, price, k, at: Date.now() });
       if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
       S.day.buy++; S.day.bought.push(code);
+      if (kakaoOn() && !S.kakao && !S.loginAsked) { S.loginAsked = true; view.loginAsk = true; }
       toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
       view.spent = amt;
       if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
@@ -912,7 +929,7 @@
       head = `<div class="deck-head hold"><div class="hh"><em>내 보유종목</em><b class="num">${at}<i>/${S.holdTotal}</i></b><span>팔지, 들고 갈지 정해요</span></div><button type="button" class="chip-btn" data-act="skipHolds">건너뛰기</button></div>
         <div class="hprog" aria-hidden="true">${Array.from({ length: Math.min(S.holdTotal, 12) }, (_, i) => `<i class="${i < Math.round(at * Math.min(S.holdTotal, 12) / S.holdTotal) ? 'on' : ''}"></i>`).join('')}</div>`;
     } else {
-      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">매수를 꾹 누르면 더 많이 사요</span></div>`;
+      head = `<div class="deck-head"><span>오늘의 카드 <b class="num dh-n">${Math.min(S.pos + 1, S.deck.length)}<i>/${S.deck.length}</i></b></span><span class="sub">${marketDay() ? '매수를 꾹 누르면 더 많이 사요' : '오늘은 휴장 · ' + nextTradingDay().label + '부터 매매'}</span></div>`;
     }
     let stage;
     if (cur) {
@@ -932,7 +949,7 @@
       ? `<div class="actions${!cur.hold && S.holdings[cur.s.code] ? ' three' : ''}">
           <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}"><svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>${cur.hold ? '보류' : '패스'}</span></button>
           ${!cur.hold && S.holdings[cur.s.code] ? '<button type="button" class="act have" data-act="sellCur" aria-label="가진 만큼 전부 팔기"><span>매도</span></button>' : ''}
-          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${!cur.hold && S.cash < CFG.buyAmount ? '' : '<svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>'}<span>${cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</span></button>
+          <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${!marketDay() || (!cur.hold && S.cash < CFG.buyAmount) ? '' : '<svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>'}<span>${!marketDay() ? '휴장 · ' + nextTradingDay().label + '에 열려요' : cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</span></button>
         </div>`
       : '<div style="height:12px"></div>';
     return `<div class="deck-wrap${SKIN ? ' sk-' + SKIN : ''}">${PREVIEW ? skinBar() : ''}${head}<div class="stage">${stage}</div>${actions}</div>`;
@@ -1083,7 +1100,8 @@
       </section>`;
     return `<div class="scroll profile">
       <section class="panel pf pf-top" aria-label="내 프로필">
-        <div class="pf-id">${logo(44)}<div><b>Jupick ${days}일째</b><span class="num">${S.investedEver ? '수익률 ' + pct(P.my) : '아직 산 종목이 없어요'}</span></div></div>
+        <div class="pf-id">${logo(44)}<div><b>${S.kakao && S.kakao.nick ? esc(S.kakao.nick) + '님 · ' + days + '일째' : 'Jupick ' + days + '일째'}</b><span class="num">${S.investedEver ? '수익률 ' + pct(P.my) : '아직 산 종목이 없어요'}</span></div></div>
+        ${kakaoOn() && !S.kakao ? KAKAO_BTN : ''}
         <div class="pf-asset"><div class="label">내 자산</div><b class="pf-big num">${won(P.total)}</b>
           <div class="pf-bar" aria-hidden="true"><i style="width:${P.total ? Math.round((S.cash / P.total) * 100) : 100}%"></i></div>
           <dl class="pf-split num"><div><dt><i class="d c"></i>현금</dt><dd>${won(S.cash)}</dd></div><div><dt><i class="d s"></i>주식</dt><dd>${won(P.total - S.cash)}</dd></div></dl>
@@ -1100,6 +1118,7 @@
       ${moneyBox}
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
+      ${kakaoOn() && S.kakao ? '<button type="button" class="linkbtn" data-act="kakaoOut">카카오 로그아웃</button>' : ''}
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
       <a class="linkbtn" href="privacy.html" style="display:block;line-height:44px;text-align:center">개인정보처리방침</a>
     </div>`;
@@ -1216,13 +1235,14 @@
       ${view.sheetTab === 'news' ? (newsHTML(code, true) || '<div class="empty">최근에 이 종목 이름이 들어간 기사를 찾지 못했어요.</div>') : `${kpisHTML(code)}
       ${hasHist ? statsHTML(code) + insightHTML(p) : ''}
       ${s.good ? prosHTML(s) : ''}`}
-      <p class="small">${asOf() ? esc(asOf()) + ' · ' : ''}한 번에 ${man(CFG.buyAmount)}, 꾹 누르면 더 크게 사요</p>
+      <p class="small">${marketDay() ? (asOf() ? esc(asOf()) + ' · ' : '') + '한 번에 ' + man(CFG.buyAmount) + ', 꾹 누르면 더 크게 사요' : closedMsg()}</p>
       <div class="sh-acts">${h ? '<button type="button" class="act go sell" data-act="trade" data-v="sell">전부 매도</button>' : ''}<button type="button" class="act go" data-act="trade" data-v="buy"${short ? ' data-short="1"' : ''}>${h ? man(CFG.buyAmount) + ' 더 매수' : man(CFG.buyAmount) + ' 매수'}</button></div>
     </div></div>`;
   }
 
   // ---------- screens ----------
   function render() {
+    document.body.classList.toggle('mkt-closed', !marketDay());
     if (!STOCKS.length || !PRICES) { $app.innerHTML = '<div class="loading">불러오는 중…</div>'; return; }
     let html = '';
     if (S.screen === 'welcome') {
@@ -1268,7 +1288,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -1375,6 +1395,7 @@
 
   function fly(el, dir, w) {
     if (view.busy) return;
+    if (dir === 'right' && !marketDay()) { el.style.transform = ''; el.style.opacity = ''; act(dir); return; }
     view.busy = true;
     const x = (dir === 'right' ? 1 : -1) * (w * 1.4);
     el.classList.add('fly');
@@ -1459,6 +1480,9 @@
       if (el) fly(el, a, el.offsetWidth); else act(a);
       return;
     }
+    if (a === 'kakao') { kakaoLogin(); return; }
+    if (a === 'loginLater') { view.loginAsk = false; save(); track('login_later'); render(); return; }
+    if (a === 'kakaoOut') { S.kakao = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
     if (a === 'detailCode') { openDetail(v); return; }
     if (a === 'trade') { if (view.detail) trade(view.detail, v); return; }
@@ -1530,9 +1554,10 @@
   function nextOpen() {
     const k = kstParts();
     const dow = k.dow;
-    const beforeOpen = k.min < 9 * 60 && dow >= 1 && dow <= 5;
+    const beforeOpen = k.min < 9 * 60 && isTradingDay(k.date, dow);
     if (beforeOpen) return '오늘 아침 9시';
-    return dow === 5 || dow === 6 ? '월요일 아침 9시' : '내일 아침 9시';
+    const n = nextTradingDay();
+    return n.days === 1 ? '내일 아침 9시' : n.label + ' 아침 9시';
   }
   function asOf() {
     const d = PRICES && PRICES.kospi && PRICES.kospi.lastDate;
@@ -1554,8 +1579,56 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 
+  // ---------- Kakao login ----------
+  // The browser only starts the login and hands the one-time code to the Apps Script web app,
+  // which holds the client secret, swaps the code for a token and returns the member id and nickname.
+  const kakaoOn = () => !!(CFG.kakaoRestKey && CFG.metricsUrl);
+  const kakaoRedirect = () => location.origin + location.pathname;
+  function kakaoLogin() {
+    if (!kakaoOn()) return;
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { sessionStorage.setItem('jupick.kstate', state); } catch {}
+    save();
+    track('login_start');
+    location.href = 'https://kauth.kakao.com/oauth/authorize?response_type=code&client_id=' + encodeURIComponent(CFG.kakaoRestKey) + '&redirect_uri=' + encodeURIComponent(kakaoRedirect()) + '&state=' + state;
+  }
+  async function kakaoReturn() {
+    const q = new URLSearchParams(location.search);
+    const code = q.get('code'), err = q.get('error'), state = q.get('state');
+    if (!code && !err) return;
+    let want = '';
+    try { want = sessionStorage.getItem('jupick.kstate') || ''; sessionStorage.removeItem('jupick.kstate'); } catch {}
+    q.delete('code'); q.delete('state'); q.delete('error'); q.delete('error_description');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    if (err || !kakaoOn()) { if (err) track('login_cancel'); return; }
+    if (!want || want !== state) { toast('로그인을 확인하지 못했어요. 다시 해 주세요'); return; }
+    try {
+      const r = await fetch(CFG.metricsUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'kakao', code, redirect_uri: kakaoRedirect() }) });
+      const j = await r.json();
+      if (!j || !j.ok || !j.id) throw new Error((j && j.error) || 'no id');
+      S.kakao = { id: String(j.id), nick: String(j.nick || '').slice(0, 30), at: Date.now() };
+      S.loginAsked = true; view.loginAsk = false;
+      save(); track('login');
+      render();
+      toast((S.kakao.nick ? S.kakao.nick + '님, ' : '') + '카카오로 로그인했어요');
+    } catch (e) {
+      track('login_fail');
+      toast('카카오 로그인에 실패했어요. 잠시 뒤 다시 해 주세요');
+    }
+  }
+  const KAKAO_BTN = '<button type="button" class="btn kakao" data-act="kakao"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 5.9L6.4 20l3.7-2.2c.6.1 1.2.2 1.9.2 5 0 9-3.1 9-7s-4-7-9-7z"/></svg>카카오로 로그인</button>';
+  function loginSheet() {
+    return `<div class="sheet-bg"><div class="sheet login" role="dialog" aria-modal="true" aria-label="카카오 로그인">
+      <h2>첫 종목을 샀어요</h2>
+      <p class="lead">카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 포트폴리오는 지금처럼 이 기기에 저장돼요.</p>
+      ${KAKAO_BTN}
+      <button type="button" class="linkbtn" data-act="loginLater">나중에 할게요</button>
+    </div></div>`;
+  }
+
   async function boot() {
     checkBuild();
+    kakaoReturn();
     fitTextZoom();
     render();
     const bust = '?t=' + Math.floor(Date.now() / 600000);
