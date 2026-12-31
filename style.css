@@ -1059,3 +1059,17 @@ nav.tabs button { font-size: 11px; letter-spacing: -0.01em; white-space: nowrap;
 .help-link { font-size: 14px; font-weight: 600; color: var(--ink); padding: 4px 0; }
 nav.tabs button { font-size: 10.5px; padding: 0 1px; }
 @media (max-width: 345px) { nav.tabs button { font-size: 10px; letter-spacing: -0.03em; } }
+
+/* floating profile button, agora tab */
+.app { position: relative; }
+.fab { position: absolute; right: 14px; bottom: calc(78px + var(--safe-b)); width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(15,20,30,.22), 0 1px 3px rgba(15,20,30,.18); z-index: 5; transition: transform .12s ease-out; }
+.fab:active { transform: scale(.94); }
+.fab b { font-size: 18px; font-weight: 800; }
+.fab.up { bottom: calc(150px + var(--safe-b)); }
+.agora-lead { margin: -6px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.agora-empty { align-items: center; text-align: center; padding: 32px 24px; color: #9AA1AD; gap: 8px; }
+.agora-empty b { color: var(--ink); font-size: 17px; font-weight: 800; }
+.agora-empty p { margin: 0; font-size: 14px; line-height: 1.6; color: #4A505B; }
+.agora-write { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 14px; padding: 14px 16px; font-size: 14px; color: #9AA1AD; }
+.agora-write i { font-style: normal; font-size: 12px; font-weight: 700; color: #6A707B; background: #EEF0F3; border-radius: 6px; padding: 3px 8px; }
+.fab.up { width: 42px; height: 42px; right: 10px; bottom: calc(146px + var(--safe-b)); }

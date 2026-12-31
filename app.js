@@ -917,10 +917,10 @@
     return `<nav class="tabs" aria-label="메뉴">
       <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>픽</button>
       <button type="button" data-act="tab" data-v="search"${cur('search')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>검색</button>
+      <button type="button" data-act="tab" data-v="agora"${cur('agora')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3.5V15H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" transform="translate(2 0)"/></svg>아고라</button>
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
-      <button type="button" data-act="tab" data-v="me"${cur('me')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>내 프로필</button>
       <button type="button" data-act="tab" data-v="help"${cur('help')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8"/><path d="M12 17h.01"/></svg>고객센터</button>
-    </nav>`;
+    </nav>${S.tab === 'me' ? '' : `<button type="button" class="fab${S.tab === 'cards' ? ' up' : ''}" data-act="tab" data-v="me" aria-label="내 프로필">${S.kakao && S.kakao.nick ? `<b>${esc(S.kakao.nick.slice(0, 1))}</b>` : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>'}</button>`}`;
   }
 
   const HELP_MAIL = 'wandenreich.co@gmail.com';
@@ -934,6 +934,20 @@
     ['수익률은 어떻게 계산하나요?', '주식을 산 금액을 기준으로 계산해요. 코스피와 비교할 때는 같은 날 같은 돈으로 코스피를 샀다면 어땠을지와 견줘요.'],
     ['로그인하면 다른 폰에서도 이어지나요?', '아직은 안 돼요. 포트폴리오는 지금 쓰는 기기에만 저장돼요. 브라우저 기록을 지우면 함께 지워질 수 있어요.'],
   ];
+  // Agora: where people talk to each other. Posts need a server store, which is not connected
+  // yet, so for now the tab says so plainly instead of showing made-up posts.
+  function agoraTab() {
+    return `<div class="scroll agora">
+      <h2 class="help-h">아고라</h2>
+      <p class="agora-lead">오늘 고른 종목, 다들 어떻게 보는지 이야기하는 곳이에요.</p>
+      <section class="panel agora-empty" aria-label="아고라 준비 중">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-4 3.5V15H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8.5 9h7M8.5 12h4"/></svg>
+        <b>곧 열려요</b>
+        <p>글쓰기를 준비하고 있어요. 열리면 카카오로 로그인한 닉네임으로 글과 댓글을 쓸 수 있어요.</p>
+      </section>
+      <div class="agora-write" aria-hidden="true"><span>무슨 생각을 하고 있나요?</span><i>준비 중</i></div>
+    </div>`;
+  }
   function helpTab() {
     return `<div class="scroll help">
       <h2 class="help-h">고객센터</h2>
@@ -1317,7 +1331,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? (gated() && !S.investedEver ? samplePort() : portTab()) : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : S.tab === 'help' ? helpTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? (gated() && !S.investedEver ? samplePort() : portTab()) : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : S.tab === 'help' ? helpTab() : S.tab === 'agora' ? agoraTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
