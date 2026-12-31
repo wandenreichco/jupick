@@ -943,16 +943,19 @@
   const AG_URL = /github\.io$/.test(location.hostname) ? 'https://jupick.vercel.app/api/agora' : '/api/agora';
   async function agoraLoad(force) {
     if (AG.loading || (!force && AG.posts && Date.now() - AG.at < 30000)) return;
+    // Show what this device saw last time straight away, then swap in the fresh list.
+    if (!AG.posts) { try { const c = JSON.parse(localStorage.getItem('jupick.agcache') || 'null'); if (c && Array.isArray(c.posts) && c.who === (S.kakao ? S.kakao.id : '')) AG.posts = c.posts; } catch {} }
     AG.loading = true; AG.err = false;
     try {
       const r = await fetch(AG_URL + (S.agoraSession ? '?s=' + encodeURIComponent(S.agoraSession) : ''), { cache: 'no-store' });
       const j = await r.json();
       if (!j || !j.ok) throw new Error('load');
       AG.posts = j.posts || []; AG.at = Date.now();
+      try { localStorage.setItem('jupick.agcache', JSON.stringify({ who: S.kakao ? S.kakao.id : '', posts: AG.posts })); } catch {}
       if (S.agoraSession && typeof j.nick === 'string' && j.nick !== (S.nick || '')) { S.nick = j.nick; save(); if (!view.agWrite) render(); }
-    } catch { AG.err = true; }
+    } catch { AG.err = !AG.posts; }
     AG.loading = false;
-    if (S.tab === 'agora' && !view.loginAsk && !view.detail) agoraDraw();
+    if (S.tab === 'agora' && !view.loginAsk && !view.detail && !view.agWrite) agoraDraw();
   }
   async function agoraCall(body) {
     const r = await fetch(AG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ session: S.agoraSession }, body)) });
@@ -2059,6 +2062,8 @@
       ]);
       STOCKS = st; PRICES = px;
       if (view.startOnLoad && S.screen === 'welcome') { view.startOnLoad = false; startTrial(); }
+      // warm the agora list (and the two servers behind it) before the tab is opened
+      setTimeout(() => { if (S.screen === 'app') agoraLoad(false); }, 1200);
       fetch('data/universe.json' + bust).then((r) => r.json()).then((u) => {
         setUniverse(u);
         // Sold stocks too: the me vs KOSPI chart replays every trade.
