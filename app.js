@@ -1094,7 +1094,7 @@
       ? `<section class="panel ag-write off"><p>글을 쓰려면 카카오 로그인을 한 번 더 해 주세요. 아고라가 열리기 전에 로그인한 계정이라 그래요.</p>${KAKAO_BTN}</section>`
       : `<button type="button" class="ag-new" data-act="agoraWrite"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>${view.agText ? '쓰던 글 이어 쓰기' : '글쓰기'}</button>`;
     return `<div class="scroll agora">
-      <div class="ag-h"><h2 class="help-h">아고라</h2><button type="button" class="linkbtn" data-act="agoraReload">새로 고침</button></div>
+      <div class="ag-h"><h2 class="help-h">아고라</h2><button type="button" class="ag-reload" data-act="agoraReload" aria-label="새로 고침"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button></div>
       <p class="agora-lead">가상 투자 의견을 나누는 곳이에요. 글은 각자의 생각이고, 투자 권유가 아니에요.</p>
       ${write}
       <div class="ag-filter" role="group" aria-label="글 종류로 보기">${[['', '전체'], ['buy', '매수'], ['sell', '매도'], ['analysis', '분석']].map(([k, n]) => `<button type="button" data-act="agoraFilter" data-v="${k}" aria-pressed="${(view.agKind || '') === k}">${n}</button>`).join('')}</div>

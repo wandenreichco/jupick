@@ -1155,3 +1155,6 @@ nav.tabs button { font-size: 10.5px; padding: 0 1px; }
 .help-faq .ans { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; padding: 12px; background: #F6F7F9; border-radius: 10px; }
 .help-faq .ans p { margin: 0; flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .help-faq .chev { transition: none; } }
+.ag-h { align-items: center; }
+.ag-reload { width: 40px; height: 40px; margin: -6px -8px -6px 0; border: 0; border-radius: 50%; background: none; color: #4A505B; display: flex; align-items: center; justify-content: center; }
+.ag-reload:active { background: #E6E9ED; transform: rotate(90deg); }
