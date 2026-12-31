@@ -934,19 +934,81 @@
     ['수익률은 어떻게 계산하나요?', '주식을 산 금액을 기준으로 계산해요. 코스피와 비교할 때는 같은 날 같은 돈으로 코스피를 샀다면 어땠을지와 견줘요.'],
     ['로그인하면 다른 폰에서도 이어지나요?', '아직은 안 돼요. 포트폴리오는 지금 쓰는 기기에만 저장돼요. 브라우저 기록을 지우면 함께 지워질 수 있어요.'],
   ];
-  // Agora: where people talk to each other. Posts need a server store, which is not connected
-  // yet, so for now the tab says so plainly instead of showing made-up posts.
+  // Agora: one place where people talk, each post can carry one stock tag.
+  // Posts live on the server (api/agora.js -> jupick-agora function). Reading is open,
+  // writing needs the session made at Kakao login (S.agoraSession).
+  const AG = { posts: null, loading: false, err: false, at: 0, busy: false };
+  const AG_URL = /github\.io$/.test(location.hostname) ? 'https://jupick.vercel.app/api/agora' : '/api/agora';
+  async function agoraLoad(force) {
+    if (AG.loading || (!force && AG.posts && Date.now() - AG.at < 30000)) return;
+    AG.loading = true; AG.err = false;
+    try {
+      const r = await fetch(AG_URL + (S.agoraSession ? '?s=' + encodeURIComponent(S.agoraSession) : ''), { cache: 'no-store' });
+      const j = await r.json();
+      if (!j || !j.ok) throw new Error('load');
+      AG.posts = j.posts || []; AG.at = Date.now();
+    } catch { AG.err = true; }
+    AG.loading = false;
+    if (S.tab === 'agora' && !view.loginAsk && !view.detail) agoraDraw();
+  }
+  async function agoraCall(body) {
+    const r = await fetch(AG_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ session: S.agoraSession }, body)) });
+    const j = await r.json().catch(() => null);
+    if (j && j.error === 'login') { S.agoraSession = ''; save(); }
+    return j || { ok: false, error: 'network' };
+  }
+  function agoWhen(iso) {
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (m < 1) return '방금'; if (m < 60) return m + '분 전'; if (m < 1440) return Math.floor(m / 60) + '시간 전';
+    if (m < 10080) return Math.floor(m / 1440) + '일 전';
+    const d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate();
+  }
+  function agoraList() {
+    if (!AG.posts) return AG.err ? '<div class="empty">글을 불러오지 못했어요. <button type="button" class="linkbtn" data-act="agoraReload">다시 불러오기</button></div>' : '<div class="empty">글을 불러오는 중이에요.</div>';
+    if (!AG.posts.length) return '<div class="empty">아직 글이 없어요. 첫 글을 남겨 보세요.</div>';
+    return AG.posts.map((p) => `<article class="ag-post${p.pinned ? ' pin' : ''}">
+        <div class="ag-top"><b>${esc(p.nick)}</b>${p.pinned ? '<span class="ag-pin">고정</span>' : `<span class="ag-when">${agoWhen(p.at)}</span>`}</div>
+        <p class="ag-body">${esc(p.body)}</p>
+        <div class="ag-foot"><span class="ag-left"><button type="button" class="ag-like" data-act="agoraLike" data-v="${p.id}" aria-pressed="${p.liked ? 'true' : 'false'}" aria-label="좋아요 ${p.likes || 0}개"><svg width="16" height="16" viewBox="0 0 24 24" fill="${p.liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><span class="num">${p.likes || 0}</span></button>${p.tag_code ? `<button type="button" class="ag-tag" data-act="agoraTag" data-v="${esc(p.tag_code)}">${esc(p.tag_name || p.tag_code)}</button>` : ''}</span>${p.pinned ? '' : p.mine ? `<button type="button" class="linkbtn" data-act="agoraDel" data-v="${p.id}">삭제</button>` : `<button type="button" class="linkbtn" data-act="agoraReport" data-v="${p.id}">신고</button>`}</div>
+      </article>`).join('');
+  }
+  function agoraDraw() {
+    const box = document.getElementById('aglist');
+    if (box) box.innerHTML = agoraList(); else render();
+  }
+  function agoraTags() {
+    const seen = new Set(), out = [];
+    const add = (code) => { const st = stock(code); if (st && !seen.has(code)) { seen.add(code); out.push(st); } };
+    Object.keys(S.holdings || {}).forEach(add); (S.recent || []).forEach(add); STOCKS.forEach((x) => add(x.code));
+    return out.slice(0, 80);
+  }
   function agoraTab() {
+    agoraLoad(false);
+    const can = S.kakao && S.agoraSession;
+    const write = can
+      ? `<form class="panel ag-write" id="agform">
+          <textarea id="agtext" maxlength="500" rows="3" placeholder="오늘 고른 종목, 어떻게 보세요?" aria-label="글 내용">${esc(view.agText || '')}</textarea>
+          <div class="ag-wrow"><select id="agtag" aria-label="종목 태그"><option value="">종목 태그 없음</option>${agoraTags().map((x) => `<option value="${esc(x.code)}"${view.agTag === x.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button type="submit" class="btn ag-send">올리기</button></div>
+        </form>`
+      : `<section class="panel ag-write off"><p>${S.kakao ? '글을 쓰려면 카카오 로그인을 한 번 더 해 주세요. 아고라가 열리기 전에 로그인한 계정이라 그래요.' : '글은 카카오로 로그인하고 쓸 수 있어요. 읽는 건 누구나 돼요.'}</p>${KAKAO_BTN}</section>`;
     return `<div class="scroll agora">
-      <h2 class="help-h">아고라</h2>
-      <p class="agora-lead">오늘 고른 종목, 다들 어떻게 보는지 이야기하는 곳이에요.</p>
-      <section class="panel agora-empty" aria-label="아고라 준비 중">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-4 3.5V15H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8.5 9h7M8.5 12h4"/></svg>
-        <b>곧 열려요</b>
-        <p>글쓰기를 준비하고 있어요. 열리면 카카오로 로그인한 닉네임으로 글과 댓글을 쓸 수 있어요.</p>
-      </section>
-      <div class="agora-write" aria-hidden="true"><span>무슨 생각을 하고 있나요?</span><i>준비 중</i></div>
+      <div class="ag-h"><h2 class="help-h">아고라</h2><button type="button" class="linkbtn" data-act="agoraReload">새로 고침</button></div>
+      <p class="agora-lead">가상 투자 이야기를 나누는 곳이에요. 매수·매도 권유는 하지 말아 주세요.</p>
+      ${write}
+      <div class="ag-list" id="aglist">${agoraList()}</div>
     </div>`;
+  }
+  async function agoraSend() {
+    const t = document.getElementById('agtext'), g = document.getElementById('agtag');
+    const body = (t ? t.value : '').trim();
+    if (!body) { toast('내용을 적어 주세요'); return; }
+    if (AG.busy) return; AG.busy = true;
+    const st = g && g.value ? stock(g.value) : null;
+    const j = await agoraCall({ action: 'post', body, tag_code: st ? st.code : '', tag_name: st ? st.name : '' }).catch(() => ({ ok: false, error: 'network' }));
+    AG.busy = false;
+    if (j.ok) { view.agText = ''; view.agTag = ''; track('agora_post', { tag: st ? st.code : '' }); await agoraLoad(true); render(); toast('글을 올렸어요'); return; }
+    if (j.error === 'login') { render(); return; }
+    toast(j.error === 'slow' ? '조금 있다가 다시 올려 주세요' : '글을 올리지 못했어요. 잠시 뒤 다시 해 주세요');
   }
   function helpTab() {
     return `<div class="scroll help">
@@ -1520,9 +1582,34 @@
       return;
     }
     if (a === 'sampleGo') { gate('port'); return; }
+    if (a === 'agoraReload') { AG.posts = null; agoraDraw(); agoraLoad(true); return; }
+    if (a === 'agoraTag') { if (gate('search')) return; openDetail(v); return; }
+    if (a === 'agoraLike') {
+      if (!S.kakao || !S.agoraSession) { if (!gate('agora')) toast('카카오 로그인을 한 번 더 해 주세요'); return; }
+      const p = (AG.posts || []).find((x) => String(x.id) === String(v));
+      if (!p || p.liking) return;
+      const was = !!p.liked, n0 = p.likes || 0;
+      p.liked = !was; p.likes = Math.max(0, n0 + (was ? -1 : 1)); p.liking = true; agoraDraw();   // show it at once, put it back if the server says no
+      agoraCall({ action: 'like', id: Number(v), on: !was }).then((j) => {
+        p.liking = false;
+        if (j.ok) { p.likes = j.likes; p.liked = j.liked; } else { p.liked = was; p.likes = n0; toast('잠시 뒤 다시 해 주세요'); if (j.error === 'login') { render(); return; } }
+        agoraDraw();
+      }).catch(() => { p.liking = false; p.liked = was; p.likes = n0; agoraDraw(); });
+      return;
+    }
+    if (a === 'agoraDel' || a === 'agoraReport') {
+      if (!S.kakao || !S.agoraSession) { if (!gate('agora')) toast('카카오 로그인을 한 번 더 해 주세요'); return; }
+      const del = a === 'agoraDel';
+      agoraCall({ action: del ? 'delete' : 'report', id: Number(v) }).then((j) => {
+        if (!j.ok) { toast(del ? '지우지 못했어요. 잠시 뒤 다시 해 주세요' : '신고하지 못했어요. 잠시 뒤 다시 해 주세요'); if (j.error === 'login') render(); return; }
+        if (del && AG.posts) AG.posts = AG.posts.filter((p) => String(p.id) !== String(v));
+        agoraDraw(); toast(del ? '글을 지웠어요' : '신고했어요. 여러 번 신고된 글은 가려져요');
+      }).catch(() => toast('잠시 뒤 다시 해 주세요'));
+      return;
+    }
     if (a === 'kakao') { kakaoLogin(); return; }
     if (a === 'loginLater') { view.loginAsk = false; view.loginWhy = ''; charge.amt = 0; save(); track('login_later'); render(); return; }
-    if (a === 'kakaoOut') { S.kakao = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
+    if (a === 'kakaoOut') { S.kakao = null; S.agoraSession = ''; AG.posts = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
     if (a === 'detailCode') { if ((S.tab === 'port' || S.tab === 'search') && gate(S.tab)) return; openDetail(v); return; }
     if (a === 'trade') { if (view.detail && S.tab !== 'cards' && gated()) { const w = S.tab === 'port' ? 'port' : 'search'; view.detail = null; charge.amt = 0; gate(w); return; } if (view.detail) trade(view.detail, v); return; }
@@ -1549,7 +1636,10 @@
     }
   });
 
+  $app.addEventListener('submit', (e) => { if (e.target.id === 'agform') { e.preventDefault(); agoraSend(); } });
+  $app.addEventListener('change', (e) => { if (e.target.id === 'agtag') view.agTag = e.target.value; });
   $app.addEventListener('input', (e) => {
+    if (e.target.id === 'agtext') { view.agText = e.target.value; return; }
     if (e.target.id !== 'q') return;
     view.q = e.target.value;
     const box = document.getElementById('sres');
@@ -1676,6 +1766,7 @@
       const j = await r.json();
       if (!j || !j.ok || !j.id) throw new Error((j && j.error) || 'no id');
       S.kakao = { id: String(j.id), nick: String(j.nick || '').slice(0, 30), at: Date.now() };
+      S.agoraSession = j.session ? String(j.session) : ''; AG.posts = null;
       S.loginAsked = true; view.loginAsk = false; view.loginWhy = '';
       save(); track('login');
       // the deck needs the stock list: if it has not arrived yet, start as soon as it does
@@ -1696,6 +1787,7 @@
     pick: ['여기서부터는 로그인이 필요해요', '5개까지는 그냥 골라볼 수 있어요. 카카오로 로그인하면 지금까지 고른 그대로 이어서 할 수 있어요.'],
     search: ['검색은 로그인하고 쓸 수 있어요', '카카오로 로그인하면 종목을 찾아서 바로 사고팔 수 있어요. 지금까지 고른 건 그대로 있어요.'],
     port: ['내 포트폴리오는 로그인하면 시작돼요', '카카오로 로그인하면 종목을 사고, 내 수익률을 코스피와 비교해 볼 수 있어요. 지금까지 고른 건 그대로 있어요.'],
+    agora: ['글은 로그인하고 쓸 수 있어요', '카카오로 로그인하면 내 닉네임으로 글을 쓸 수 있어요. 읽는 건 누구나 돼요.'],
     me: ['내 프로필은 로그인하면 열려요', '카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 지금까지 고른 건 그대로 있어요.'],
   };
   const PICK_FREE = 5;

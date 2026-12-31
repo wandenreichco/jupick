@@ -2,6 +2,7 @@
 // Keys are Vercel environment variables (Project > Settings > Environment Variables), never in git:
 //   KAKAO_SECRET (required), KAKAO_REST_KEY (optional, overrides the public key below)
 // Nothing about the member is stored here.
+const AGORA = 'https://ososygbkgnhfeoexvghg.supabase.co/functions/v1/jupick-agora';
 module.exports = async function handler(req, res) {
   // The REST API key is public (it is the client_id in the login address and sits in config.js), so only the secret has to be an environment variable.
   const PUBLIC_KEY = '86b76e01376212a2ca72e6aa1ba62fab';
@@ -30,7 +31,14 @@ module.exports = async function handler(req, res) {
     if (!me.id) return res.status(200).json({ ok: false, error: 'user' });
     const prof = (me.kakao_account && me.kakao_account.profile) || {};
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({ ok: true, id: String(me.id), nick: prof.nickname || '' });
+    // Agora session: the agora function checks the Kakao token itself and signs its own session.
+    // The Kakao token never goes to the browser. If this fails, login still succeeds without it.
+    let session = '';
+    try {
+      const s = await fetch(AGORA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'session', kakao_token: tok.access_token }) }).then((r) => r.json());
+      if (s && s.ok && s.session) session = s.session;
+    } catch {}
+    return res.status(200).json({ ok: true, id: String(me.id), nick: prof.nickname || '', session });
   } catch (e) {
     return res.status(200).json({ ok: false, error: 'network' });
   }
