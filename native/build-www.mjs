@@ -14,13 +14,14 @@ await mkdir(OUT, { recursive: true });
 for (const f of ['app.js', 'style.css', 'config.js', 'privacy.html']) await cp(new URL(f, ROOT), new URL(f, OUT));
 for (const d of ['assets', 'data']) await cp(new URL(d, ROOT), new URL(d, OUT), { recursive: true });
 
-// Logos in assets/lx are not in the repository, so the app loads those from the live site.
+// Logos in assets/lx and the price history are not in the repository. The app runs on "localhost", where app.js
+// expects them next to the page, so point it at the live site instead.
 const change = async (from, to) => {
   const f = new URL('app.js', OUT), js = await readFile(f, 'utf8');
   if (!js.includes(from)) throw new Error('app.js no longer contains: ' + from);
   await writeFile(f, js.replace(from, () => to));
 };
-await change("assets/${LOGOS.has(logoCode(s.code)) ? 'logos' : 'lx'}/", "${LOGOS.has(logoCode(s.code)) ? '' : 'https://wandenreichco.github.io/jupick/'}assets/${LOGOS.has(logoCode(s.code)) ? 'logos' : 'lx'}/");
+await change("const CB = /github\\.io$|^localhost$|^127\\./.test(location.hostname) ? '' : CFG.cacheBase;", 'const CB = CFG.cacheBase;');
 if (!logos) {
   await change('<img src="assets/logos/003230.png" alt="" width="30" height="30">', '');
   await rm(new URL('assets/logos', OUT), { recursive: true, force: true });
@@ -31,8 +32,14 @@ if (process.env.JUPICK_OPEN === '1') await change('const marketDay = () => {', '
 // Kakao login leaves the page and comes back to the website address, which cannot return to the app.
 // Until the app has its own way back, the store builds ship without the login button.
 const cfgFile = new URL('config.js', OUT), cfgText = await readFile(cfgFile, 'utf8');
-if (!/kakaoRestKey: '[^']*'/.test(cfgText)) throw new Error('config.js no longer contains kakaoRestKey');
-await writeFile(cfgFile, cfgText.replace(/kakaoRestKey: '[^']*'/, "kakaoRestKey: ''"));
+// movedTo sends visitors of the old website address to the new one; the app must stay where it is.
+let cfgOut = cfgText;
+for (const k of ['kakaoRestKey', 'movedTo']) {
+  const re = new RegExp(k + ": '[^']*'");
+  if (!re.test(cfgOut)) throw new Error('config.js no longer contains ' + k);
+  cfgOut = cfgOut.replace(re, k + ": ''");
+}
+await writeFile(cfgFile, cfgOut);
 if (process.env.JUPICK_METRICS === '0') {
   const cfg = new URL('config.js', OUT);
   await writeFile(cfg, (await readFile(cfg, 'utf8')).replace(/metricsUrl: '[^']*'/, "metricsUrl: ''"));
