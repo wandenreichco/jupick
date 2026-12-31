@@ -1122,6 +1122,7 @@
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
       ${kakaoOn() && S.kakao ? '<button type="button" class="linkbtn" data-act="kakaoOut">카카오 로그아웃</button>' : ''}
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
+      <a class="linkbtn" href="privacy.html" style="display:block;line-height:44px;text-align:center">개인정보처리방침</a>
     </div>`;
   }
 
