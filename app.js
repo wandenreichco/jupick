@@ -355,7 +355,6 @@
           S.trades.push({ t: 'buy', code: s.code, amt, price, k, at: Date.now() });
           if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
           S.day.buy++; S.day.bought.push(s.code);
-          if (kakaoOn() && !S.kakao && !S.loginAsked) { S.loginAsked = true; view.loginAsk = true; }
           toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
           view.spent = amt;
           if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
@@ -436,7 +435,6 @@
       S.trades.push({ t: 'buy', code, amt, price, k, at: Date.now() });
       if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
       S.day.buy++; S.day.bought.push(code);
-      if (kakaoOn() && !S.kakao && !S.loginAsked) { S.loginAsked = true; view.loginAsk = true; }
       toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
       view.spent = amt;
       if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
@@ -1255,7 +1253,7 @@
           <h1>주식, 넘기면서<br>골라보세요</h1>
           <p class="lead">매일 받는 가상머니로 사고팔아 보고, 내 감이 코스피보다 나은지 확인해요. 진짜 돈은 안 들어요.</p>
         </div>
-        ${NEXT ? '<p class="small" style="text-align:center">가입 없이 카드부터 넘겨봐요</p><button type="button" class="btn" data-act="try">바로 넘겨보기</button>' : '<button type="button" class="btn" data-act="go" data-v="income">시작하기</button>'}
+        ${NEXT ? (kakaoOn() ? KAKAO_BTN + '<button type="button" class="linkbtn wl-skip" data-act="try">로그인 없이 둘러보기</button>' : '<p class="small" style="text-align:center">가입 없이 카드부터 넘겨봐요</p><button type="button" class="btn" data-act="try">바로 넘겨보기</button>') : '<button type="button" class="btn" data-act="go" data-v="income">시작하기</button>'}
       </main>`;
     } else if (S.screen === 'income') {
       html = `<main class="screen">
@@ -1444,12 +1442,7 @@
     }
     if (a === 'income') { S.income = v; save(); render(); return; }
     if (a === 'style') { S.styles = S.styles.includes(v) ? S.styles.filter((x) => x !== v) : S.styles.concat(v); save(); render(); return; }
-    if (a === 'try') {
-      S.trial = true; S.income = null; S.styles = []; S.screen = 'app'; S.tab = 'cards';
-      S.createdAt = new Date().toISOString(); S.signupDate = today();
-      track('start'); track('try');
-      startDay(); S.trialDaily = daily(); save(); render(); return;
-    }
+    if (a === 'try') { if (kakaoOn() && !S.kakao) { S.loginAsked = true; track('login_later'); } startTrial(); return; }
     if (a === 'pstyle') {
       const next = S.styles.includes(v) ? S.styles.filter((x) => x !== v) : S.styles.concat(v);
       if (!next.length) { toast('스타일은 하나 이상 골라주세요'); return; }
@@ -1581,6 +1574,13 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 
+  function startTrial() {
+    S.trial = true; S.income = null; S.styles = []; S.screen = 'app'; S.tab = 'cards';
+    S.createdAt = new Date().toISOString(); S.signupDate = today();
+    track('start'); track('try');
+    startDay(); S.trialDaily = daily(); save(); render();
+  }
+
   // ---------- Kakao login ----------
   // The browser only starts the login and hands the one-time code to the Apps Script web app,
   // which holds the client secret, swaps the code for a token and returns the member id and nickname.
@@ -1588,9 +1588,21 @@
   const kakaoSwapUrl = () => (/github\.io$/.test(location.hostname) ? CFG.metricsUrl : '/api/kakao');
   // The login only shows once the server side says its keys are in place, so nobody meets a login that cannot finish.
   let KREADY = false;
+  try { KREADY = !!CFG.kakaoRestKey && localStorage.getItem('jupick.kready') === '1'; } catch {}
+  // People who were already playing get the login offer once, when they open the app.
+  function kakaoOffer() {
+    if (!kakaoOn() || S.kakao || S.loginAsked || S.screen !== 'app' || /[?&]code=/.test(location.search)) return;
+    S.loginAsked = true; view.loginAsk = true; save(); render();
+  }
   function kakaoProbe() {
     if (!CFG.kakaoRestKey || /github\.io$/.test(location.hostname)) return;
-    fetch('/api/kakao', { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j && j.ready) { KREADY = true; render(); } }).catch(() => {});
+    if (KREADY) kakaoOffer();
+    fetch('/api/kakao', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+      const was = KREADY; KREADY = !!(j && j.ready);
+      try { localStorage.setItem('jupick.kready', KREADY ? '1' : '0'); } catch {}
+      if (KREADY !== was) render();
+      if (KREADY) kakaoOffer();
+    }).catch(() => {});
   }
   const kakaoOn = () => !!(CFG.kakaoRestKey && kakaoSwapUrl() && KREADY);
   const kakaoRedirect = () => location.origin + location.pathname;
@@ -1619,7 +1631,8 @@
       S.kakao = { id: String(j.id), nick: String(j.nick || '').slice(0, 30), at: Date.now() };
       S.loginAsked = true; view.loginAsk = false;
       save(); track('login');
-      render();
+      // the deck needs the stock list: if it has not arrived yet, start as soon as it does
+      if (S.screen === 'welcome') { if (STOCKS && STOCKS.length) startTrial(); else { view.startOnLoad = true; render(); } } else render();
       toast((S.kakao.nick ? S.kakao.nick + '님, ' : '') + '카카오로 로그인했어요');
     } catch (e) {
       track('login_fail');
@@ -1629,8 +1642,8 @@
   const KAKAO_BTN = '<button type="button" class="btn kakao" data-act="kakao"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 5.9L6.4 20l3.7-2.2c.6.1 1.2.2 1.9.2 5 0 9-3.1 9-7s-4-7-9-7z"/></svg>카카오로 로그인</button>';
   function loginSheet() {
     return `<div class="sheet-bg"><div class="sheet login" role="dialog" aria-modal="true" aria-label="카카오 로그인">
-      <h2>첫 종목을 샀어요</h2>
-      <p class="lead">카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 포트폴리오는 지금처럼 이 기기에 저장돼요.</p>
+      <h2>카카오로 로그인할까요?</h2>
+      <p class="lead">내 닉네임으로 프로필이 만들어져요. 포트폴리오는 지금처럼 이 기기에 저장돼요.</p>
       ${KAKAO_BTN}
       <button type="button" class="linkbtn" data-act="loginLater">나중에 할게요</button>
     </div></div>`;
@@ -1690,6 +1703,7 @@
         fetch('data/prices.json' + bust).then((r) => r.json()),
       ]);
       STOCKS = st; PRICES = px;
+      if (view.startOnLoad && S.screen === 'welcome') { view.startOnLoad = false; startTrial(); }
       fetch('data/universe.json' + bust).then((r) => r.json()).then((u) => {
         setUniverse(u);
         // Sold stocks too: the me vs KOSPI chart replays every trade.
