@@ -313,10 +313,10 @@
     const price = priceOf(s.code);
     const k = kospiNow();
     const snap = JSON.stringify(S);
+    if (S.swipes >= PICK_FREE && gate('pick')) return;
     if (dir === 'right' && !marketDay()) { charge.amt = 0; toast(closedMsg()); track('swipe', { code: s.code, dir: 'closed' }); render(); return; }
     view.flipped = false;
     S.swipes++;
-    if (S.swipes >= 5 && !(S.trial && S.swipes === 10)) nudge('pick');
     if (S.trial && (S.swipes === 3 || S.swipes === 10)) view.ask = true;
     const d = today();
     if (!S.day || S.day.date !== d) S.day = { date: d, buy: 0, pass: 0, bought: [] };
@@ -1396,6 +1396,7 @@
 
   function fly(el, dir, w) {
     if (view.busy) return;
+    if (S.swipes >= PICK_FREE && gated()) { el.style.transform = ''; el.style.opacity = ''; gate('pick'); return; }
     if (dir === 'right' && !marketDay()) { el.style.transform = ''; el.style.opacity = ''; act(dir); return; }
     view.busy = true;
     const x = (dir === 'right' ? 1 : -1) * (w * 1.4);
@@ -1469,7 +1470,7 @@
       track('signup', { styles: S.styles.join(',') });
       startDay(); render(); return;
     }
-    if (a === 'tab') { S.tab = v; save(); clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; if (v === 'me') nudge('me'); render(); return; }
+    if (a === 'tab') { clearTimeout(view.toastTimer); $toast.hidden = true; view.undo = null; if (v === 'me' && gate('me')) return; S.tab = v; save(); render(); return; }
     if (a === 'sellCur') { const c = current(); if (c && !c.hold) trade(c.s.code, 'sell'); return; }
     if (a === 'left' || a === 'right') {
       const el = document.getElementById('card');
@@ -1477,10 +1478,10 @@
       return;
     }
     if (a === 'kakao') { kakaoLogin(); return; }
-    if (a === 'loginLater') { view.loginAsk = false; view.loginWhy = ''; save(); track('login_later'); render(); return; }
+    if (a === 'loginLater') { view.loginAsk = false; view.loginWhy = ''; charge.amt = 0; save(); track('login_later'); render(); return; }
     if (a === 'kakaoOut') { S.kakao = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
-    if (a === 'detailCode') { if (S.tab === 'port' && nudge('port', true)) return; openDetail(v); return; }
+    if (a === 'detailCode') { if (S.tab === 'port' && gate('port')) return; openDetail(v); return; }
     if (a === 'trade') { if (view.detail) trade(view.detail, v); return; }
     if (a === 'sort') { view.sort = v; const box = document.getElementById('sres'); if (box) box.innerHTML = searchResults(); return; }
     if (a === 'flip') { flipCard(); return; }
@@ -1511,7 +1512,7 @@
     const box = document.getElementById('sres');
     if (box) { box.innerHTML = searchResults(); box.parentElement.scrollTop = 0; }
     clearTimeout(view.qNudge);
-    if (view.q.trim().length >= 2) view.qNudge = setTimeout(() => { if (S.tab === 'search' && !view.detail) nudge('search', true); }, 1500);
+    if (view.q.trim() && gated()) view.qNudge = setTimeout(() => { if (S.tab === 'search' && !view.detail && view.q.trim()) { view.q = ''; gate('search'); } }, 700);
   });
   $app.addEventListener('keydown', (e) => { if (e.target.id === 'q' && e.key === 'Enter') e.target.blur(); });
 
@@ -1595,7 +1596,7 @@
   // People who were already playing get the login offer once, when they open the app.
   function kakaoOffer() {
     if (!kakaoOn() || S.kakao || S.loginAsked || S.screen !== 'app' || /[?&]code=/.test(location.search)) return;
-    S.loginAsked = true; view.loginAsk = true; S.nudge = Object.assign({ day: {} }, S.nudge, { at: Date.now() }); save(); render();
+    S.loginAsked = true; view.loginAsk = true; save(); render();
   }
   function kakaoProbe() {
     if (!CFG.kakaoRestKey || /github\.io$/.test(location.hostname)) return;
@@ -1632,43 +1633,44 @@
       const j = await r.json();
       if (!j || !j.ok || !j.id) throw new Error((j && j.error) || 'no id');
       S.kakao = { id: String(j.id), nick: String(j.nick || '').slice(0, 30), at: Date.now() };
-      S.loginAsked = true; view.loginAsk = false;
+      S.loginAsked = true; view.loginAsk = false; view.loginWhy = '';
       save(); track('login');
       // the deck needs the stock list: if it has not arrived yet, start as soon as it does
       if (S.screen === 'welcome') { if (STOCKS && STOCKS.length) startTrial(); else { view.startOnLoad = true; render(); } } else render();
       toast((S.kakao.nick ? S.kakao.nick + '님, ' : '') + '카카오로 로그인했어요');
     } catch (e) {
       track('login_fail');
+      S.loginFail = today(); view.loginAsk = false; view.loginWhy = ''; save(); render();
       toast('카카오 로그인에 실패했어요. 잠시 뒤 다시 해 주세요');
     }
   }
   const KAKAO_BTN = '<button type="button" class="btn kakao" data-act="kakao"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 5.9L6.4 20l3.7-2.2c.6.1 1.2.2 1.9.2 5 0 9-3.1 9-7s-4-7-9-7z"/></svg>카카오로 로그인</button>';
-  // While looking around without logging in, certain actions bring the login offer back:
-  // the 5th pick, a search, doing something in the portfolio, opening the profile.
-  // Each reason at most once a day, and never two within five minutes.
-  const NUDGE = {
-    pick: ['벌써 5개째 골랐어요', '카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 지금까지 고른 건 그대로 있어요.'],
-    search: ['찾는 종목이 있네요', '카카오로 로그인하고 내 닉네임으로 이어가요. 지금까지 고른 건 그대로 있어요.'],
-    port: ['내 포트폴리오가 생겼어요', '카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 포트폴리오는 그대로 있어요.'],
-    me: ['내 프로필을 만들어 볼까요?', '카카오로 로그인하면 닉네임이 프로필에 들어가요. 포트폴리오는 그대로 있어요.'],
+  // Looking around without logging in is fine up to a line: the 6th pick, typing a search,
+  // doing something in the portfolio, opening the profile. Past it, login is required.
+  // Off where Kakao login is off (store build), and for the rest of the day after a login
+  // attempt failed on our side, so a broken login never locks people out.
+  const GATE = {
+    pick: ['여기서부터는 로그인이 필요해요', '5개까지는 그냥 골라볼 수 있어요. 카카오로 로그인하면 지금까지 고른 그대로 이어서 할 수 있어요.'],
+    search: ['검색은 로그인하고 쓸 수 있어요', '카카오로 로그인하면 종목을 찾아서 바로 사고팔 수 있어요. 지금까지 고른 건 그대로 있어요.'],
+    port: ['포트폴리오는 로그인하고 쓸 수 있어요', '카카오로 로그인하면 보유 종목을 열어 보고 사고팔 수 있어요. 지금까지 고른 건 그대로 있어요.'],
+    me: ['내 프로필은 로그인하면 열려요', '카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 지금까지 고른 건 그대로 있어요.'],
   };
-  function nudge(why, draw) {
-    if (!kakaoOn() || S.kakao || S.screen !== 'app' || view.loginAsk || view.ask || view.report) return false;
-    const n = S.nudge || (S.nudge = { at: 0, day: {} });
-    if (n.day[why] === today() || Date.now() - n.at < 5 * 60000) return false;
-    n.day = Object.assign({}, n.day, { [why]: today() }); n.at = Date.now();
+  const PICK_FREE = 5;
+  function gated() { return kakaoOn() && !S.kakao && S.screen === 'app' && S.loginFail !== today(); }
+  function gate(why) {
+    if (!gated()) return false;
     view.loginAsk = true; view.loginWhy = why; S.loginAsked = true;
-    save(); track('login_nudge', { why });
-    if (draw) render();
+    save(); track('login_gate', { why });
+    render();
     return true;
   }
   function loginSheet() {
-    const t = NUDGE[view.loginWhy];
+    const t = GATE[view.loginWhy];
     return `<div class="sheet-bg"><div class="sheet login" role="dialog" aria-modal="true" aria-label="카카오 로그인">
       <h2>${t ? t[0] : '카카오로 로그인할까요?'}</h2>
       <p class="lead">${t ? t[1] : '내 닉네임으로 프로필이 만들어져요. 포트폴리오는 지금처럼 이 기기에 저장돼요.'}</p>
       ${KAKAO_BTN}
-      <button type="button" class="linkbtn" data-act="loginLater">나중에 할게요</button>
+      <button type="button" class="linkbtn" data-act="loginLater">${t ? '돌아가기' : '나중에 할게요'}</button>
     </div></div>`;
   }
 
