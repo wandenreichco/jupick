@@ -7,4 +7,9 @@ window.JUPICK_CONFIG = {
   // Kakao login: REST API key of the Kakao app (public, it is the client_id in the login address).
   // Empty = no login button anywhere. The client secret stays in the Apps Script, see docs/kakao-setup.md.
   kakaoRestKey: '',
+  // Files kept only in the GitHub Actions cache (price history, long-tail logos, intraday bars) are served by
+  // GitHub Pages; a site on another host (Vercel) reads them from here.
+  cacheBase: 'https://wandenreichco.github.io/jupick/',
+  // When the site moves, put the new address here: the old address then sends people there with their saved game.
+  movedTo: '',
 };
