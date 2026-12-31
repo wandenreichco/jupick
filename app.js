@@ -2,7 +2,9 @@
 (() => {
   'use strict';
 
-  const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10, kakaoRestKey: '' }, window.JUPICK_CONFIG || {});
+  const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10, kakaoRestKey: '', cacheBase: '', movedTo: '' }, window.JUPICK_CONFIG || {});
+  // Price history, long-tail logos and intraday bars are not in git (GitHub Actions cache only), so another host reads them from GitHub Pages.
+  const CB = /github\.io$|^localhost$|^127\./.test(location.hostname) ? '' : CFG.cacheBase;
   // ?next=1 opens a sandbox for trying bigger changes: its own save and no metrics,
   // so it never touches a real user's portfolio or the test numbers.
   const PREVIEW = /[?&]next=1/.test(location.search);
@@ -24,7 +26,7 @@
   // Preferred shares (code not ending in 0) borrow the common share's logo when they have none.
   const logoCode = (code) => { if (LOGOS.has(code) || LOGOSX.has(code)) return code; const b = String(code).slice(0, 5) + '0'; return b !== code && (LOGOS.has(b) || LOGOSX.has(b)) ? b : ''; };
   const logoHTML = (s) => logoCode(s.code)
-    ? `<img class="mono logo" src="assets/${LOGOS.has(logoCode(s.code)) ? 'logos' : 'lx'}/${esc(logoCode(s.code))}.png" alt="" width="44" height="44" decoding="async">`
+    ? `<img class="mono logo" src="${LOGOS.has(logoCode(s.code)) ? 'assets/logos' : CB + 'assets/lx'}/${esc(logoCode(s.code))}.png" alt="" width="44" height="44" decoding="async">`
     : `<i class="mono" style="background:${monoColor(s.sector)}" aria-hidden="true">${esc([...s.name][0])}</i>`;
   const UP = '#CC0000';
   const DOWN = '#1F5FD1';
@@ -200,7 +202,7 @@
   function loadHist(code) {
     if (inPool(code) || !UNIMAP[code] || HIST[code]) return Promise.resolve();
     HIST[code] = { loading: true };
-    return fetch('data/hist/' + code + '.json?t=' + Math.floor(Date.now() / 3600000)).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    return fetch(CB + 'data/hist/' + code + '.json?t=' + Math.floor(Date.now() / 3600000)).then((r) => (r.ok ? r.json() : null)).then((j) => {
       HIST[code] = j && j.closes && j.closes.length > 1 ? j : { none: true };
     }, () => { HIST[code] = { none: true }; });
   }
@@ -516,7 +518,7 @@
   function loadIntra(code) {
     if (inPool(code) || !UNIMAP[code] || INTRAX[code]) return Promise.resolve();
     INTRAX[code] = {};
-    return fetch('data/intra/' + code + '.json?t=' + Math.floor(Date.now() / 600000)).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.s) INTRAX[code] = j; }, () => {});
+    return fetch(CB + 'data/intra/' + code + '.json?t=' + Math.floor(Date.now() / 600000)).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.s) INTRAX[code] = j; }, () => {});
   }
   const upto = (arr, k) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; if (arr[m] <= k) a = m + 1; else b = m; } return a - 1; };
   // Price of a stock (or 'KOSPI') at a time; five picks the 5-minute bars.
@@ -690,7 +692,7 @@
     const by = top + ph + 14;
     const marks = placed.map((b, i) => {
       const s = stock(b.code) || { name: b.code, sector: '' }, has = LOGOS.has(b.code) || LOGOSX.has(b.code);
-      const face = has ? `<clipPath id="rl${i}"><circle cx="${b.x.toFixed(1)}" cy="${by}" r="8.5"/></clipPath><image href="assets/${LOGOS.has(b.code) ? 'logos' : 'lx'}/${esc(b.code)}.png" x="${(b.x - 8.5).toFixed(1)}" y="${by - 8.5}" width="17" height="17" clip-path="url(#rl${i})"/>`
+      const face = has ? `<clipPath id="rl${i}"><circle cx="${b.x.toFixed(1)}" cy="${by}" r="8.5"/></clipPath><image href="${LOGOS.has(b.code) ? 'assets/logos' : CB + 'assets/lx'}/${esc(b.code)}.png" x="${(b.x - 8.5).toFixed(1)}" y="${by - 8.5}" width="17" height="17" clip-path="url(#rl${i})"/>`
         : `<circle cx="${b.x.toFixed(1)}" cy="${by}" r="8.5" fill="${monoColor(s.sector)}"/><text x="${b.x.toFixed(1)}" y="${by + 3.5}" text-anchor="middle" class="mk">${esc([...s.name][0])}</text>`;
       return `<line x1="${X(b.i).toFixed(1)}" x2="${X(b.i).toFixed(1)}" y1="${Y(pts[b.i].me).toFixed(1)}" y2="${by - 10}" stroke="#C3C8D0" stroke-dasharray="2 2"/>${face}`;
     }).join('');
@@ -1581,7 +1583,9 @@
   // ---------- Kakao login ----------
   // The browser only starts the login and hands the one-time code to the Apps Script web app,
   // which holds the client secret, swaps the code for a token and returns the member id and nickname.
-  const kakaoOn = () => !!(CFG.kakaoRestKey && CFG.metricsUrl);
+  // On Vercel the code is swapped by the site's own function (api/kakao.js); elsewhere by the Apps Script web app.
+  const kakaoSwapUrl = () => (/github\.io$/.test(location.hostname) ? CFG.metricsUrl : '/api/kakao');
+  const kakaoOn = () => !!(CFG.kakaoRestKey && kakaoSwapUrl());
   const kakaoRedirect = () => location.origin + location.pathname;
   function kakaoLogin() {
     if (!kakaoOn()) return;
@@ -1602,7 +1606,7 @@
     if (err || !kakaoOn()) { if (err) track('login_cancel'); return; }
     if (!want || want !== state) { toast('로그인을 확인하지 못했어요. 다시 해 주세요'); return; }
     try {
-      const r = await fetch(CFG.metricsUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'kakao', code, redirect_uri: kakaoRedirect() }) });
+      const r = await fetch(kakaoSwapUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'kakao', code, redirect_uri: kakaoRedirect() }) });
       const j = await r.json();
       if (!j || !j.ok || !j.id) throw new Error((j && j.error) || 'no id');
       S.kakao = { id: String(j.id), nick: String(j.nick || '').slice(0, 30), at: Date.now() };
@@ -1625,7 +1629,48 @@
     </div></div>`;
   }
 
+  // ---------- moving to a new address ----------
+  // localStorage belongs to one address, so the old site hands its state to the new one in the URL fragment
+  // (the fragment never reaches a server). The new site takes it only if nothing has been played there yet.
+  const b64u = (bytes) => { let t = ''; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  async function pipe(bytes, T) { const st = new Blob([bytes]).stream().pipeThrough(new T('gzip')); return new Uint8Array(await new Response(st).arrayBuffer()); }
+  async function moveOut() {
+    if (!CFG.movedTo || PREVIEW) return false;
+    let to; try { to = new URL(CFG.movedTo); } catch { return false; }
+    if (to.origin === location.origin) return false;
+    let frag = '';
+    try {
+      if (S.swipes || S.trades.length) {
+        const raw = new TextEncoder().encode(JSON.stringify(S));
+        frag = typeof CompressionStream === 'function' ? '#mvz=' + b64u(await pipe(raw, CompressionStream)) : '#mv=' + b64u(raw);
+        if (frag.length > 60000) frag = '';
+      }
+    } catch { frag = ''; }
+    flush();
+    location.replace(to.toString() + frag);
+    return true;
+  }
+  async function moveIn() {
+    const m = /^#(mvz|mv)=([\w-]+)$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (S.swipes || S.trades.length) return;
+    try {
+      let bytes = unb64u(m[2]);
+      if (m[1] === 'mvz') bytes = await pipe(bytes, DecompressionStream);
+      const old = JSON.parse(new TextDecoder().decode(bytes));
+      if (!old || typeof old !== 'object' || !old.uid || !Array.isArray(old.trades) || typeof old.cash !== 'number') return;
+      S = Object.assign(S, old);
+      save(); track('moved_in', { trades: S.trades.length });
+      render();
+      toast('쓰던 기록을 그대로 옮겨왔어요');
+    } catch {}
+  }
+
   async function boot() {
+    if (await moveOut()) return;
+    await moveIn();
     checkBuild();
     kakaoReturn();
     fitTextZoom();
@@ -1646,7 +1691,7 @@
       }).catch(() => {});
       fetch('data/newsx.json' + bust).then((r) => r.json()).then((j) => { const x = (j && j.stocks) || {}; for (const c in x) if (!FUND[c]) FUND[c] = x[c]; NEWSX = x; render(); }).catch(() => {});
       fetch('data/profiles.json' + bust).then((r) => r.json()).then((j) => { PROFILES = (j && j.profiles) || {}; UNI.forEach((u) => { u.s = null; }); render(); }).catch(() => {});
-      fetch('data/intra.json' + bust).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.s && j.t30) { INTRA = j; drawRace(); } }).catch(() => {});
+      fetch(CB + 'data/intra.json' + bust).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.s && j.t30) { INTRA = j; drawRace(); } }).catch(() => {});
       fetch('data/logos.json' + bust).then((r) => r.json()).then((l) => { LOGOS = new Set((l && l.codes) || []); LOGOSX = new Set((l && l.x) || []); render(); }).catch(() => {});
       fetch('data/fundamentals.json' + bust).then((r) => r.json()).then((f) => { FUND = Object.assign({}, NEWSX, (f && f.stocks) || {}); render(); }).catch(() => {});
     } catch (err) {

@@ -1,5 +1,9 @@
 # 카카오 로그인 설정
 
+> Vercel에 올린 사이트는 2번(Apps Script) 대신 `api/kakao.js`가 로그인 확인을 한다.
+> Vercel 프로젝트 > Settings > Environment Variables 에 `KAKAO_REST_KEY`, `KAKAO_SECRET` 을 넣고 다시 배포하면 된다.
+> 리다이렉트 URI는 Vercel 주소(예: `https://jupick.vercel.app/`)로 등록한다.
+
 앱은 로그인 시작만 하고, 로그인 확인(코드를 토큰으로 바꾸기)은 지표 수집용 Apps Script가 한다.
 시크릿은 Apps Script의 스크립트 속성에만 두고 저장소에는 넣지 않는다.
 
