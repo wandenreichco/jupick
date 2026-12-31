@@ -1481,8 +1481,8 @@
     if (a === 'loginLater') { view.loginAsk = false; view.loginWhy = ''; charge.amt = 0; save(); track('login_later'); render(); return; }
     if (a === 'kakaoOut') { S.kakao = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
-    if (a === 'detailCode') { if (S.tab === 'port' && gate('port')) return; openDetail(v); return; }
-    if (a === 'trade') { if (view.detail) trade(view.detail, v); return; }
+    if (a === 'detailCode') { if ((S.tab === 'port' || S.tab === 'search') && gate(S.tab)) return; openDetail(v); return; }
+    if (a === 'trade') { if (view.detail && S.tab !== 'cards' && gated()) { const w = S.tab === 'port' ? 'port' : 'search'; view.detail = null; charge.amt = 0; gate(w); return; } if (view.detail) trade(view.detail, v); return; }
     if (a === 'sort') { view.sort = v; const box = document.getElementById('sres'); if (box) box.innerHTML = searchResults(); return; }
     if (a === 'flip') { flipCard(); return; }
     if (a === 'sheetTab') { view.sheetTab = v; render(); return; }
