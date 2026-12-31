@@ -15,6 +15,7 @@ concurrency:
 
 env:
   JUPICK_METRICS: '0'
+  JUPICK_OPEN: '1'
 
 jobs:
   android:

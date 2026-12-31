@@ -1,5 +1,6 @@
 // Copies the web app into native/www for the store builds. The web files stay the single source.
 // JUPICK_METRICS=0 turns usage events off, so test runs stay out of the real numbers.
+// JUPICK_OPEN=1 treats every day as a trading day, so test runs can check buying on weekends and holidays.
 // JUPICK_LOGOS=0 leaves the company logo images out (the app then shows a coloured initial).
 import { cp, rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
@@ -25,6 +26,13 @@ if (!logos) {
   await rm(new URL('assets/logos', OUT), { recursive: true, force: true });
   await writeFile(new URL('data/logos.json', OUT), '{"codes":[],"x":[]}');
 }
+if (process.env.JUPICK_OPEN === '1') await change('const marketDay = () => {', 'const marketDay = () => { return true;');
+
+// Kakao login leaves the page and comes back to the website address, which cannot return to the app.
+// Until the app has its own way back, the store builds ship without the login button.
+const cfgFile = new URL('config.js', OUT), cfgText = await readFile(cfgFile, 'utf8');
+if (!/kakaoRestKey: '[^']*'/.test(cfgText)) throw new Error('config.js no longer contains kakaoRestKey');
+await writeFile(cfgFile, cfgText.replace(/kakaoRestKey: '[^']*'/, "kakaoRestKey: ''"));
 if (process.env.JUPICK_METRICS === '0') {
   const cfg = new URL('config.js', OUT);
   await writeFile(cfg, (await readFile(cfg, 'utf8')).replace(/metricsUrl: '[^']*'/, "metricsUrl: ''"));
