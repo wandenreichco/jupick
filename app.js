@@ -1714,7 +1714,7 @@
       agoraSuggest(); return;
     }
     if (a === 'agoraKind') { view.agPostKind = v; render(); const t = document.getElementById('agtext'); if (t && view.agText) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
-    if (a === 'agoraReload') { AG.posts = null; agoraDraw(); agoraLoad(true); return; }
+    if (a === 'agoraReload') { b.classList.add('spin'); agoraLoad(true).then(() => b.classList.remove('spin')); return; }
     if (a === 'agoraTag') { if (gate('search')) return; openDetail(v); return; }
     if (a === 'agoraOpen') { agoraOpen(v); return; }
     if (a === 'agoraNeed') { if (!gate('agora')) toast('카카오 로그인을 한 번 더 해 주세요'); return; }

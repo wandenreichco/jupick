@@ -9,7 +9,8 @@ module.exports = async function handler(req, res) {
       const s = String((req.query && req.query.s) || ''), post = String((req.query && req.query.post) || '');
       if (s) q.set('s', s);
       if (/^\d+$/.test(post)) q.set('post', post);
-      const r = await fetch(AGORA + (q.toString() ? '?' + q : ''));
+      // x-region: run the function next to the database (Seoul) instead of near this server
+      const r = await fetch(AGORA + (q.toString() ? '?' + q : ''), { headers: { 'x-region': 'ap-northeast-2' } });
       return res.status(r.status).json(await r.json());
     }
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
@@ -17,7 +18,7 @@ module.exports = async function handler(req, res) {
     try { if (typeof body === 'string') body = JSON.parse(body); } catch { body = null; }
     // sessions are only made at login (api/kakao.js), never from the browser
     if (!body || body.action === 'session') return res.status(400).json({ ok: false, error: 'bad_request' });
-    const r = await fetch(AGORA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(AGORA, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-region': 'ap-northeast-2' }, body: JSON.stringify(body) });
     return res.status(r.status).json(await r.json());
   } catch (e) {
     return res.status(502).json({ ok: false, error: 'network' });

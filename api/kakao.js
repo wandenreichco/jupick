@@ -35,7 +35,7 @@ module.exports = async function handler(req, res) {
     // The Kakao token never goes to the browser. If this fails, login still succeeds without it.
     let session = '', nick = '';
     try {
-      const s = await fetch(AGORA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'session', kakao_token: tok.access_token }) }).then((r) => r.json());
+      const s = await fetch(AGORA, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-region': 'ap-northeast-2' }, body: JSON.stringify({ action: 'session', kakao_token: tok.access_token }) }).then((r) => r.json());
       if (s && s.ok && s.session) { session = s.session; nick = String(s.nick || ''); }
     } catch {}
     return res.status(200).json({ ok: true, id: String(me.id), nick, session });

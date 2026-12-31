@@ -1167,3 +1167,6 @@ nav.tabs button { font-size: 10.5px; padding: 0 1px; }
 .ag-notice svg { flex-shrink: 0; color: #9AA1AD; }
 .ag-notice + .ag-post { border-top: 0; }
 .ag-top .ag-act { margin-left: 2px; }
+.ag-reload.spin svg { animation: agspin .8s linear infinite; }
+@keyframes agspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ag-reload.spin svg { animation: none; opacity: .5; } }
