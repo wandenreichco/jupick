@@ -1586,7 +1586,13 @@
   // which holds the client secret, swaps the code for a token and returns the member id and nickname.
   // On Vercel the code is swapped by the site's own function (api/kakao.js); elsewhere by the Apps Script web app.
   const kakaoSwapUrl = () => (/github\.io$/.test(location.hostname) ? CFG.metricsUrl : '/api/kakao');
-  const kakaoOn = () => !!(CFG.kakaoRestKey && kakaoSwapUrl());
+  // The login only shows once the server side says its keys are in place, so nobody meets a login that cannot finish.
+  let KREADY = false;
+  function kakaoProbe() {
+    if (!CFG.kakaoRestKey || /github\.io$/.test(location.hostname)) return;
+    fetch('/api/kakao', { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j && j.ready) { KREADY = true; render(); } }).catch(() => {});
+  }
+  const kakaoOn = () => !!(CFG.kakaoRestKey && kakaoSwapUrl() && KREADY);
   const kakaoRedirect = () => location.origin + location.pathname;
   function kakaoLogin() {
     if (!kakaoOn()) return;
@@ -1604,7 +1610,7 @@
     try { want = sessionStorage.getItem('jupick.kstate') || ''; sessionStorage.removeItem('jupick.kstate'); } catch {}
     q.delete('code'); q.delete('state'); q.delete('error'); q.delete('error_description');
     history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
-    if (err || !kakaoOn()) { if (err) track('login_cancel'); return; }
+    if (err || !CFG.kakaoRestKey) { if (err) track('login_cancel'); return; }
     if (!want || want !== state) { toast('로그인을 확인하지 못했어요. 다시 해 주세요'); return; }
     try {
       const r = await fetch(kakaoSwapUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'kakao', code, redirect_uri: kakaoRedirect() }) });
@@ -1673,6 +1679,7 @@
     if (await moveOut()) return;
     await moveIn();
     checkBuild();
+    kakaoProbe();
     kakaoReturn();
     fitTextZoom();
     render();

@@ -3,8 +3,11 @@
 //   KAKAO_REST_KEY, KAKAO_SECRET
 // Nothing about the member is stored here.
 module.exports = async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
   const key = process.env.KAKAO_REST_KEY, secret = process.env.KAKAO_SECRET;
+  res.setHeader('Cache-Control', 'no-store');
+  // GET: only says whether the keys are set, so the app knows whether to show the login button
+  if (req.method === 'GET') return res.status(200).json({ ok: true, ready: !!(key && secret) });
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
   if (!key || !secret) return res.status(200).json({ ok: false, error: 'not_configured' });
   let body = req.body;
   try { if (typeof body === 'string') body = JSON.parse(body); } catch { body = null; }
