@@ -1636,7 +1636,7 @@
   const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   async function pipe(bytes, T) { const st = new Blob([bytes]).stream().pipeThrough(new T('gzip')); return new Uint8Array(await new Response(st).arrayBuffer()); }
   async function moveOut() {
-    if (!CFG.movedTo || PREVIEW) return false;
+    if (!CFG.movedTo || PREVIEW || !/github\.io$/.test(location.hostname)) return false;
     let to; try { to = new URL(CFG.movedTo); } catch { return false; }
     if (to.origin === location.origin) return false;
     let frag = '';
