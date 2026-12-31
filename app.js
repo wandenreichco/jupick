@@ -111,6 +111,8 @@
   }
   let S;
   try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch { S = blank(); }
+  // The Kakao profile name is not kept any more: names are nicknames people choose (S.nick).
+  if (S.kakao && S.kakao.nick) { delete S.kakao.nick; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
   let STOCKS = [];
@@ -947,6 +949,7 @@
       const j = await r.json();
       if (!j || !j.ok) throw new Error('load');
       AG.posts = j.posts || []; AG.at = Date.now();
+      if (S.agoraSession && typeof j.nick === 'string' && j.nick !== (S.nick || '')) { S.nick = j.nick; save(); if (!view.agWrite) render(); }
     } catch { AG.err = true; }
     AG.loading = false;
     if (S.tab === 'agora' && !view.loginAsk && !view.detail) agoraDraw();
@@ -1007,7 +1010,7 @@
     if (AG.busy) return; AG.busy = true;
     const j = await agoraCall({ action: 'comment', id: Number(id), body }).catch(() => ({ ok: false }));
     AG.busy = false;
-    if (!j.ok) { if (j.error === 'login') { render(); return; } toast(j.error === 'slow' ? '조금 있다가 다시 남겨 주세요' : j.error === 'gone' ? '지워졌거나 가려진 글이에요' : '댓글을 남기지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
+    if (!j.ok) { if (j.error === 'login') { render(); return; } if (j.error === 'nick') { S.nick = ''; view.nickSkip = false; view.nickAsk = true; save(); render(); return; } toast(j.error === 'slow' ? '조금 있다가 다시 남겨 주세요' : j.error === 'gone' ? '지워졌거나 가려진 글이에요' : '댓글을 남기지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
     view.agC = '';
     if (Array.isArray(AG.cm[id])) AG.cm[id].push(j.comment); else AG.cm[id] = [j.comment];
     const p = (AG.posts || []).find((x) => String(x.id) === String(id)); if (p) p.comments = j.comments;
@@ -1117,6 +1120,7 @@
     AG.busy = false;
     if (j.ok) { view.agText = ''; view.agTags = []; view.agWrite = false; track('agora_post', { tag: st ? st.code : '' }); await agoraLoad(true); render(); toast('글을 올렸어요'); return; }
     if (j.error === 'login') { render(); return; }
+    if (j.error === 'nick') { S.nick = ''; view.nickSkip = false; view.nickAsk = true; save(); render(); return; }
     toast(j.error === 'slow' ? '조금 있다가 다시 올려 주세요' : '글을 올리지 못했어요. 잠시 뒤 다시 해 주세요');
   }
   function helpTab() {
@@ -1314,7 +1318,7 @@
       </section>`;
     return `<div class="scroll profile">
       <section class="panel pf pf-top" aria-label="내 프로필">
-        <div class="pf-id">${logo(44)}<div><b>${S.kakao && S.kakao.nick ? esc(S.kakao.nick) + '님 · ' + days + '일째' : 'Jupick ' + days + '일째'}</b><span class="num">${S.investedEver ? '수익률 ' + pct(P.my) : '아직 산 종목이 없어요'}</span></div></div>
+        <div class="pf-id">${logo(44)}<div><b>${S.kakao && S.nick ? esc(S.nick) + '님 · ' + days + '일째' : 'Jupick ' + days + '일째'}</b><span class="num">${S.investedEver ? '수익률 ' + pct(P.my) : '아직 산 종목이 없어요'}</span></div></div>
         ${kakaoOn() && !S.kakao ? KAKAO_BTN : ''}
         <div class="pf-asset"><div class="label">내 자산</div><b class="pf-big num">${won(P.total)}</b>
           <div class="pf-bar" aria-hidden="true"><i style="width:${P.total ? Math.round((S.cash / P.total) * 100) : 100}%"></i></div>
@@ -1332,6 +1336,7 @@
       ${moneyBox}
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
+      ${kakaoOn() && S.kakao && S.agoraSession ? `<button type="button" class="linkbtn" data-act="nickEdit">${S.nick ? '닉네임 바꾸기' : '닉네임 정하기'}</button>` : ''}
       ${kakaoOn() && S.kakao ? '<button type="button" class="linkbtn" data-act="kakaoOut">카카오 로그아웃</button>' : ''}
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
       <a class="linkbtn" href="privacy.html" style="display:block;line-height:44px;text-align:center">개인정보처리방침</a>
@@ -1502,7 +1507,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? (gated() && !S.investedEver ? samplePort() : portTab()) : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : S.tab === 'help' ? helpTab() : S.tab === 'agora' ? agoraTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? (gated() && !S.investedEver ? samplePort() : portTab()) : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : S.tab === 'help' ? helpTab() : S.tab === 'agora' ? agoraTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : nickNeeded() && !view.ask && !view.detail ? nickSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -1745,7 +1750,9 @@
     }
     if (a === 'kakao') { kakaoLogin(); return; }
     if (a === 'loginLater') { view.loginAsk = false; view.loginWhy = ''; charge.amt = 0; save(); track('login_later'); render(); return; }
-    if (a === 'kakaoOut') { S.kakao = null; S.agoraSession = ''; AG.posts = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
+    if (a === 'nickEdit') { view.nickAsk = true; view.nickDraft = null; view.nickErr = ''; render(); const n = document.getElementById('nickin'); if (n) n.focus(); return; }
+    if (a === 'nickClose') { view.nickAsk = false; view.nickSkip = true; render(); return; }
+    if (a === 'kakaoOut') { S.kakao = null; S.nick = ''; view.nickAsk = false; S.agoraSession = ''; AG.posts = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
     if (a === 'detailCode') { if ((S.tab === 'port' || S.tab === 'search') && gate(S.tab)) return; openDetail(v); return; }
     if (a === 'trade') { if (view.detail && S.tab !== 'cards' && gated()) { const w = S.tab === 'port' ? 'port' : 'search'; view.detail = null; charge.amt = 0; gate(w); return; } if (view.detail) trade(view.detail, v); return; }
@@ -1772,10 +1779,11 @@
     }
   });
 
-  $app.addEventListener('submit', (e) => { if (e.target.id === 'agform') { e.preventDefault(); agoraSend(); } else if (e.target.classList.contains('ag-cform')) { e.preventDefault(); agoraComment(e.target); } });
+  $app.addEventListener('submit', (e) => { if (e.target.id === 'nickform') { e.preventDefault(); nickSave(); } else if (e.target.id === 'agform') { e.preventDefault(); agoraSend(); } else if (e.target.classList.contains('ag-cform')) { e.preventDefault(); agoraComment(e.target); } });
   $app.addEventListener('change', (e) => { if (e.target.id === 'agtag') view.agTag = e.target.value; });
   $app.addEventListener('input', (e) => {
     if (e.target.id === 'agtext') { view.agText = e.target.value; agoraSuggest(); return; }
+    if (e.target.id === 'nickin') { view.nickDraft = e.target.value; return; }
     if (e.target.classList.contains('ag-cin')) { view.agC = e.target.value; return; }
     if (e.target.id !== 'q') return;
     view.q = e.target.value;
@@ -1902,13 +1910,14 @@
       const r = await fetch(kakaoSwapUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'kakao', code, redirect_uri: kakaoRedirect() }) });
       const j = await r.json();
       if (!j || !j.ok || !j.id) throw new Error((j && j.error) || 'no id');
-      S.kakao = { id: String(j.id), nick: String(j.nick || '').slice(0, 30), at: Date.now() };
+      S.kakao = { id: String(j.id), at: Date.now() };
+      S.nick = j.session ? String(j.nick || '').slice(0, 12) : ''; view.nickSkip = false; view.nickErr = '';
       S.agoraSession = j.session ? String(j.session) : ''; AG.posts = null;
       S.loginAsked = true; view.loginAsk = false; view.loginWhy = '';
       save(); track('login');
       // the deck needs the stock list: if it has not arrived yet, start as soon as it does
       if (S.screen === 'welcome') { if (STOCKS && STOCKS.length) startTrial(); else { view.startOnLoad = true; render(); } } else render();
-      toast((S.kakao.nick ? S.kakao.nick + '님, ' : '') + '카카오로 로그인했어요');
+      if (S.nick) toast(S.nick + '님, 카카오로 로그인했어요');
     } catch (e) {
       track('login_fail');
       S.loginFail = today(); view.loginAsk = false; view.loginWhy = ''; save(); render();
@@ -1924,8 +1933,8 @@
     pick: ['여기서부터는 로그인이 필요해요', '5개까지는 그냥 골라볼 수 있어요. 카카오로 로그인하면 지금까지 고른 그대로 이어서 할 수 있어요.'],
     search: ['검색은 로그인하고 쓸 수 있어요', '카카오로 로그인하면 종목을 찾아서 바로 사고팔 수 있어요. 지금까지 고른 건 그대로 있어요.'],
     port: ['내 포트폴리오는 로그인하면 시작돼요', '카카오로 로그인하면 종목을 사고, 내 수익률을 코스피와 비교해 볼 수 있어요. 지금까지 고른 건 그대로 있어요.'],
-    agora: ['글은 로그인하고 쓸 수 있어요', '카카오로 로그인하면 내 닉네임으로 글을 쓸 수 있어요. 읽는 건 누구나 돼요.'],
-    me: ['내 프로필은 로그인하면 열려요', '카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 지금까지 고른 건 그대로 있어요.'],
+    agora: ['글은 로그인하고 쓸 수 있어요', '카카오로 로그인하고 닉네임을 정하면 글을 쓸 수 있어요. 읽는 건 누구나 돼요.'],
+    me: ['내 프로필은 로그인하면 열려요', '카카오로 로그인하면 내 프로필이 만들어져요. 지금까지 고른 건 그대로 있어요.'],
   };
   const PICK_FREE = 5;
   // Not logged in and nothing bought yet: an example portfolio, clearly marked as one.
@@ -1956,11 +1965,40 @@
     render();
     return true;
   }
+  // After login a nickname has to be chosen: it is the name shown in the agora, never the Kakao profile name.
+  function nickNeeded() { return !!(S.kakao && S.agoraSession && S.screen === 'app' && (view.nickAsk || (!S.nick && !view.nickSkip))); }
+  function nickSheet() {
+    const first = !S.nick;
+    return `<div class="sheet-bg"><form class="sheet login nick" id="nickform" role="dialog" aria-modal="true" aria-label="닉네임 정하기">
+      <h2>${first ? '닉네임을 정해 주세요' : '닉네임 바꾸기'}</h2>
+      <p class="lead">아고라에 이 이름으로 보여요. 실명 대신 쓰는 이름이라, 본명은 피해 주세요.</p>
+      <input type="text" id="nickin" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="한글·영문·숫자 2~12자" aria-label="닉네임" value="${esc(view.nickDraft != null ? view.nickDraft : S.nick || '')}">
+      <p class="nick-err" id="nickerr" role="alert">${esc(view.nickErr || '')}</p>
+      <button type="submit" class="btn">${first ? '이 닉네임으로 시작' : '바꾸기'}</button>
+      ${first ? '' : '<button type="button" class="linkbtn" data-act="nickClose">돌아가기</button>'}
+    </form></div>`;
+  }
+  async function nickSave() {
+    const inp = document.getElementById('nickin'), err = document.getElementById('nickerr');
+    const nick = (inp ? inp.value : '').trim();
+    const say = (m) => { view.nickErr = m; if (err) err.textContent = m; };
+    if (!/^[가-힣a-zA-Z0-9_]{2,12}$/.test(nick)) { say('한글·영문·숫자로 2~12자로 적어 주세요. 띄어쓰기는 안 돼요.'); return; }
+    if (view.nickBusy) return; view.nickBusy = true; say('');
+    const j = await agoraCall({ action: 'nick', nick }).catch(() => ({ ok: false, error: 'network' }));
+    view.nickBusy = false;
+    if (j.ok) { S.nick = j.nick; view.nickAsk = false; view.nickDraft = null; view.nickErr = ''; AG.posts = null; save(); track('nick_set'); render(); toast(S.nick + '님, 반가워요'); return; }
+    if (j.error === 'taken') { say('이미 쓰는 사람이 있어요. 다른 이름으로 해 주세요.'); return; }
+    if (j.error === 'reserved') { say('쓸 수 없는 낱말이 들어 있어요. 다른 이름으로 해 주세요.'); return; }
+    if (j.error === 'format') { say('한글·영문·숫자로 2~12자로 적어 주세요.'); return; }
+    if (j.error === 'login') { view.nickAsk = false; render(); return; }
+    // our side failed: do not trap the person on this sheet
+    view.nickAsk = false; view.nickSkip = true; render(); toast('닉네임을 저장하지 못했어요. 내 프로필에서 다시 정할 수 있어요');
+  }
   function loginSheet() {
     const t = GATE[view.loginWhy];
     return `<div class="sheet-bg"><div class="sheet login" role="dialog" aria-modal="true" aria-label="카카오 로그인">
       <h2>${t ? t[0] : '카카오로 로그인할까요?'}</h2>
-      <p class="lead">${t ? t[1] : '내 닉네임으로 프로필이 만들어져요. 포트폴리오는 지금처럼 이 기기에 저장돼요.'}</p>
+      <p class="lead">${t ? t[1] : '로그인한 뒤 쓸 닉네임을 정해요. 포트폴리오는 지금처럼 이 기기에 저장돼요.'}</p>
       ${KAKAO_BTN}
       <button type="button" class="linkbtn" data-act="loginLater">${t ? '돌아가기' : '나중에 할게요'}</button>
     </div></div>`;

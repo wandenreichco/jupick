@@ -1158,3 +1158,6 @@ nav.tabs button { font-size: 10.5px; padding: 0 1px; }
 .ag-h { align-items: center; }
 .ag-reload { width: 40px; height: 40px; margin: -6px -8px -6px 0; border: 0; border-radius: 50%; background: none; color: #4A505B; display: flex; align-items: center; justify-content: center; }
 .ag-reload:active { background: #E6E9ED; transform: rotate(90deg); }
+.sheet.nick input { height: 50px; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font: inherit; font-size: 17px; font-weight: 700; color: var(--ink); background: #FAFBFC; }
+.sheet.nick input:focus { outline: 2px solid var(--red); outline-offset: -1px; background: #fff; }
+.nick-err { margin: -6px 0 0; min-height: 18px; font-size: 13px; color: var(--red); }

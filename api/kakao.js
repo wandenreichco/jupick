@@ -1,4 +1,5 @@
-// Kakao login for the Vercel site: swaps the one-time code for a token and returns the member id and nickname.
+// Kakao login for the Vercel site: swaps the one-time code for a token and returns the member id.
+// The Kakao profile (name, picture) is never read: the name shown is a nickname the person chooses in the app.
 // Keys are Vercel environment variables (Project > Settings > Environment Variables), never in git:
 //   KAKAO_SECRET (required), KAKAO_REST_KEY (optional, overrides the public key below)
 // Nothing about the member is stored here.
@@ -27,18 +28,17 @@ module.exports = async function handler(req, res) {
       body: new URLSearchParams({ grant_type: 'authorization_code', client_id: key, client_secret: secret, redirect_uri: redirect, code }),
     }).then((r) => r.json());
     if (!tok.access_token) return res.status(200).json({ ok: false, error: tok.error || 'token' });
-    const me = await fetch('https://kapi.kakao.com/v2/user/me', { headers: { Authorization: 'Bearer ' + tok.access_token } }).then((r) => r.json());
+    const me = await fetch('https://kapi.kakao.com/v1/user/access_token_info', { headers: { Authorization: 'Bearer ' + tok.access_token } }).then((r) => r.json());
     if (!me.id) return res.status(200).json({ ok: false, error: 'user' });
-    const prof = (me.kakao_account && me.kakao_account.profile) || {};
     res.setHeader('Cache-Control', 'no-store');
     // Agora session: the agora function checks the Kakao token itself and signs its own session.
     // The Kakao token never goes to the browser. If this fails, login still succeeds without it.
-    let session = '';
+    let session = '', nick = '';
     try {
       const s = await fetch(AGORA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'session', kakao_token: tok.access_token }) }).then((r) => r.json());
-      if (s && s.ok && s.session) session = s.session;
+      if (s && s.ok && s.session) { session = s.session; nick = String(s.nick || ''); }
     } catch {}
-    return res.status(200).json({ ok: true, id: String(me.id), nick: prof.nickname || '', session });
+    return res.status(200).json({ ok: true, id: String(me.id), nick, session });
   } catch (e) {
     return res.status(200).json({ ok: false, error: 'network' });
   }
