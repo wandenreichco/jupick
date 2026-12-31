@@ -5,8 +5,11 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     if (req.method === 'GET') {
-      const s = String((req.query && req.query.s) || '');
-      const r = await fetch(AGORA + (s ? '?s=' + encodeURIComponent(s) : ''));
+      const q = new URLSearchParams();
+      const s = String((req.query && req.query.s) || ''), post = String((req.query && req.query.post) || '');
+      if (s) q.set('s', s);
+      if (/^\d+$/.test(post)) q.set('post', post);
+      const r = await fetch(AGORA + (q.toString() ? '?' + q : ''));
       return res.status(r.status).json(await r.json());
     }
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
