@@ -1,9 +1,11 @@
 // Kakao login for the Vercel site: swaps the one-time code for a token and returns the member id and nickname.
 // Keys are Vercel environment variables (Project > Settings > Environment Variables), never in git:
-//   KAKAO_REST_KEY, KAKAO_SECRET
+//   KAKAO_SECRET (required), KAKAO_REST_KEY (optional, overrides the public key below)
 // Nothing about the member is stored here.
 module.exports = async function handler(req, res) {
-  const key = process.env.KAKAO_REST_KEY, secret = process.env.KAKAO_SECRET;
+  // The REST API key is public (it is the client_id in the login address and sits in config.js), so only the secret has to be an environment variable.
+  const PUBLIC_KEY = '86b76e01376212a2ca72e6aa1ba62fab';
+  const key = process.env.KAKAO_REST_KEY || PUBLIC_KEY, secret = process.env.KAKAO_SECRET;
   res.setHeader('Cache-Control', 'no-store');
   // GET: only says whether the keys are set, so the app knows whether to show the login button
   if (req.method === 'GET') return res.status(200).json({ ok: true, ready: !!(key && secret) });
