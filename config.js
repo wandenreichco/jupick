@@ -11,5 +11,5 @@ window.JUPICK_CONFIG = {
   // GitHub Pages; a site on another host (Vercel) reads them from here.
   cacheBase: 'https://wandenreichco.github.io/jupick/',
   // When the site moves, put the new address here: the old address then sends people there with their saved game.
-  movedTo: '',
+  movedTo: 'https://jupick.vercel.app/',
 };
