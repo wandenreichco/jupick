@@ -5,7 +5,9 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
 import { Share } from '@capacitor/share';
 
+// SITE serves the data files; HOME is the address people get when someone shares the app.
 const SITE = 'https://wandenreichco.github.io/jupick/';
+const HOME = 'https://jupick.vercel.app/';
 const KEYS = ['jupick.v1', 'jupick.queue.v1'];
 
 // Market data comes from the live site; the copy inside the app is the offline fallback.
@@ -32,7 +34,7 @@ window.fetch = async (input, init) => {
 const define = (name, value) => { try { Object.defineProperty(navigator, name, { value, configurable: true }); } catch {} };
 // Only on a phone: in a browser these plugins call navigator.share/vibrate themselves and would loop.
 if (Capacitor.isNativePlatform()) {
-  define('share', (d) => Share.share({ title: d.title, text: d.text, url: SITE }));
+  define('share', (d) => Share.share({ title: d.title, text: d.text, url: HOME }));
   // iPhones have no web vibration at all, so every buzz app.js asks for becomes a native tap: longer ask, firmer tap.
   define('vibrate', (p) => {
     const ms = Math.max(0, ...[].concat(p || 0));
