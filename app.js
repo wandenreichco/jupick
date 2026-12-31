@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10 }, window.JUPICK_CONFIG || {});
+  const CFG = Object.assign({ metricsUrl: '', buyAmount: 10000, cardsPerRound: 10, kakaoRestKey: '' }, window.JUPICK_CONFIG || {});
   // ?next=1 opens a sandbox for trying bigger changes: its own save and no metrics,
   // so it never touches a real user's portfolio or the test numbers.
   const PREVIEW = /[?&]next=1/.test(location.search);
@@ -353,6 +353,7 @@
           S.trades.push({ t: 'buy', code: s.code, amt, price, k, at: Date.now() });
           if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
           S.day.buy++; S.day.bought.push(s.code);
+          if (kakaoOn() && !S.kakao && !S.loginAsked) { S.loginAsked = true; view.loginAsk = true; }
           toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
           view.spent = amt;
           if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
@@ -433,6 +434,7 @@
       S.trades.push({ t: 'buy', code, amt, price, k, at: Date.now() });
       if (S.trades.length > 3000) S.trades = S.trades.slice(-3000);
       S.day.buy++; S.day.bought.push(code);
+      if (kakaoOn() && !S.kakao && !S.loginAsked) { S.loginAsked = true; view.loginAsk = true; }
       toast(s.name + ' ' + man(amt) + '어치 매수했어요', { undo: snap, kind: 'buy' });
       view.spent = amt;
       if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
@@ -1098,7 +1100,8 @@
       </section>`;
     return `<div class="scroll profile">
       <section class="panel pf pf-top" aria-label="내 프로필">
-        <div class="pf-id">${logo(44)}<div><b>Jupick ${days}일째</b><span class="num">${S.investedEver ? '수익률 ' + pct(P.my) : '아직 산 종목이 없어요'}</span></div></div>
+        <div class="pf-id">${logo(44)}<div><b>${S.kakao && S.kakao.nick ? esc(S.kakao.nick) + '님 · ' + days + '일째' : 'Jupick ' + days + '일째'}</b><span class="num">${S.investedEver ? '수익률 ' + pct(P.my) : '아직 산 종목이 없어요'}</span></div></div>
+        ${kakaoOn() && !S.kakao ? KAKAO_BTN : ''}
         <div class="pf-asset"><div class="label">내 자산</div><b class="pf-big num">${won(P.total)}</b>
           <div class="pf-bar" aria-hidden="true"><i style="width:${P.total ? Math.round((S.cash / P.total) * 100) : 100}%"></i></div>
           <dl class="pf-split num"><div><dt><i class="d c"></i>현금</dt><dd>${won(S.cash)}</dd></div><div><dt><i class="d s"></i>주식</dt><dd>${won(P.total - S.cash)}</dd></div></dl>
@@ -1115,6 +1118,7 @@
       ${moneyBox}
       <button type="button" class="btn dark" data-act="share">친구에게 Jupick 보내기</button>
       <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
+      ${kakaoOn() && S.kakao ? '<button type="button" class="linkbtn" data-act="kakaoOut">카카오 로그아웃</button>' : ''}
       <button type="button" class="linkbtn" data-act="reset">처음부터 다시 하기</button>
     </div>`;
   }
@@ -1283,7 +1287,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -1475,6 +1479,9 @@
       if (el) fly(el, a, el.offsetWidth); else act(a);
       return;
     }
+    if (a === 'kakao') { kakaoLogin(); return; }
+    if (a === 'loginLater') { view.loginAsk = false; save(); track('login_later'); render(); return; }
+    if (a === 'kakaoOut') { S.kakao = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
     if (a === 'closeReport') { view.report = false; S.tab = 'port'; save(); track('report_closed'); render(); return; }
     if (a === 'detailCode') { openDetail(v); return; }
     if (a === 'trade') { if (view.detail) trade(view.detail, v); return; }
@@ -1571,8 +1578,56 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 
+  // ---------- Kakao login ----------
+  // The browser only starts the login and hands the one-time code to the Apps Script web app,
+  // which holds the client secret, swaps the code for a token and returns the member id and nickname.
+  const kakaoOn = () => !!(CFG.kakaoRestKey && CFG.metricsUrl);
+  const kakaoRedirect = () => location.origin + location.pathname;
+  function kakaoLogin() {
+    if (!kakaoOn()) return;
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { sessionStorage.setItem('jupick.kstate', state); } catch {}
+    save();
+    track('login_start');
+    location.href = 'https://kauth.kakao.com/oauth/authorize?response_type=code&client_id=' + encodeURIComponent(CFG.kakaoRestKey) + '&redirect_uri=' + encodeURIComponent(kakaoRedirect()) + '&state=' + state;
+  }
+  async function kakaoReturn() {
+    const q = new URLSearchParams(location.search);
+    const code = q.get('code'), err = q.get('error'), state = q.get('state');
+    if (!code && !err) return;
+    let want = '';
+    try { want = sessionStorage.getItem('jupick.kstate') || ''; sessionStorage.removeItem('jupick.kstate'); } catch {}
+    q.delete('code'); q.delete('state'); q.delete('error'); q.delete('error_description');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    if (err || !kakaoOn()) { if (err) track('login_cancel'); return; }
+    if (!want || want !== state) { toast('로그인을 확인하지 못했어요. 다시 해 주세요'); return; }
+    try {
+      const r = await fetch(CFG.metricsUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'kakao', code, redirect_uri: kakaoRedirect() }) });
+      const j = await r.json();
+      if (!j || !j.ok || !j.id) throw new Error((j && j.error) || 'no id');
+      S.kakao = { id: String(j.id), nick: String(j.nick || '').slice(0, 30), at: Date.now() };
+      S.loginAsked = true; view.loginAsk = false;
+      save(); track('login');
+      render();
+      toast((S.kakao.nick ? S.kakao.nick + '님, ' : '') + '카카오로 로그인했어요');
+    } catch (e) {
+      track('login_fail');
+      toast('카카오 로그인에 실패했어요. 잠시 뒤 다시 해 주세요');
+    }
+  }
+  const KAKAO_BTN = '<button type="button" class="btn kakao" data-act="kakao"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 5.9L6.4 20l3.7-2.2c.6.1 1.2.2 1.9.2 5 0 9-3.1 9-7s-4-7-9-7z"/></svg>카카오로 로그인</button>';
+  function loginSheet() {
+    return `<div class="sheet-bg"><div class="sheet login" role="dialog" aria-modal="true" aria-label="카카오 로그인">
+      <h2>첫 종목을 샀어요</h2>
+      <p class="lead">카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 포트폴리오는 지금처럼 이 기기에 저장돼요.</p>
+      ${KAKAO_BTN}
+      <button type="button" class="linkbtn" data-act="loginLater">나중에 할게요</button>
+    </div></div>`;
+  }
+
   async function boot() {
     checkBuild();
+    kakaoReturn();
     fitTextZoom();
     render();
     const bust = '?t=' + Math.floor(Date.now() / 600000);

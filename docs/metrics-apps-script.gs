@@ -22,6 +22,7 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const body = JSON.parse(e.postData.contents || '{}');
+    if (body.action === 'kakao') return json_(kakao_(body));
     const events = (body.events || []).slice(0, 500);
     const rows = events.map((ev) => {
       const known = {};
@@ -109,4 +110,28 @@ function report_() {
 
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Kakao login: swaps the one-time code for a token and returns the member id and nickname.
+ * Keys live in Script Properties (Project Settings > Script properties), never in this file:
+ *   KAKAO_REST_KEY   = REST API key of the Kakao app
+ *   KAKAO_SECRET     = client secret of the Kakao app
+ * Nothing about the member is written to the sheet.
+ */
+function kakao_(body) {
+  const p = PropertiesService.getScriptProperties();
+  const key = p.getProperty('KAKAO_REST_KEY'), secret = p.getProperty('KAKAO_SECRET');
+  if (!key || !secret) return { ok: false, error: 'not_configured' };
+  const tok = UrlFetchApp.fetch('https://kauth.kakao.com/oauth/token', {
+    method: 'post', muteHttpExceptions: true,
+    payload: { grant_type: 'authorization_code', client_id: key, client_secret: secret, redirect_uri: String(body.redirect_uri || ''), code: String(body.code || '') },
+  });
+  const t = JSON.parse(tok.getContentText() || '{}');
+  if (!t.access_token) return { ok: false, error: t.error || 'token' };
+  const me = UrlFetchApp.fetch('https://kapi.kakao.com/v2/user/me', { headers: { Authorization: 'Bearer ' + t.access_token }, muteHttpExceptions: true });
+  const u = JSON.parse(me.getContentText() || '{}');
+  if (!u.id) return { ok: false, error: 'user' };
+  const prof = (u.kakao_account && u.kakao_account.profile) || {};
+  return { ok: true, id: String(u.id), nick: prof.nickname || '' };
 }
