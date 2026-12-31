@@ -90,7 +90,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The branch tip, not the commit that was built: an earlier run may have pushed its screenshots since.
       - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }
       - uses: actions/download-artifact@v4
         with: { pattern: '*-shots', path: native/store/shots, merge-multiple: true }
       - run: |
