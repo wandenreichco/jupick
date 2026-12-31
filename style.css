@@ -1030,3 +1030,32 @@ nav.tabs button { font-size: 11px; letter-spacing: -0.01em; white-space: nowrap;
 .sheet.login .lead { margin: 0; font-size: 14px; line-height: 1.55; color: #4A505B; }
 .sheet.login .linkbtn { align-self: center; }
 .wl-skip { display: block; width: 100%; text-align: center; margin-top: 2px; }
+
+/* example portfolio shown before login */
+.sample-h { padding: 4px 0 0; }
+.sample-h b { display: block; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; margin-top: 8px; }
+.sample-h p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.sample-tag { display: inline-block; font-size: 12px; font-weight: 700; color: #7A5200; background: #FFE9A8; border-radius: 6px; padding: 3px 8px; }
+.sample-top { border: 0; text-align: left; width: 100%; font: inherit; color: inherit; }
+.sample-top .label { font-size: 13px; color: var(--muted); }
+.sample-ret { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.sample-vs { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.sample-top svg { width: 100%; height: 80px; display: block; }
+.sample-key { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.sample-key i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+
+/* help tab */
+.help-h { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 0; }
+.help-faq { padding: 4px 20px; gap: 0; }
+.help-faq details + details { border-top: 1px solid var(--line); }
+.help-faq summary { list-style: none; cursor: pointer; padding: 16px 24px 16px 0; font-size: 15px; font-weight: 700; position: relative; }
+.help-faq summary::-webkit-details-marker { display: none; }
+.help-faq summary::after { content: ''; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; border-right: 2px solid #9AA1AD; border-bottom: 2px solid #9AA1AD; transform: translateY(-70%) rotate(45deg); }
+.help-faq details[open] summary::after { transform: translateY(-30%) rotate(-135deg); }
+.help-faq p { margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #4A505B; }
+.help-ask p { margin: 0 0 6px; font-size: 14px; line-height: 1.6; color: #4A505B; }
+.help-ask .btn { text-decoration: none; display: flex; align-items: center; justify-content: center; }
+.help-mail { font-size: 13px; color: var(--muted); text-align: center; margin-top: 4px; user-select: all; -webkit-user-select: all; }
+.help-link { font-size: 14px; font-weight: 600; color: var(--ink); padding: 4px 0; }
+nav.tabs button { font-size: 10.5px; padding: 0 1px; }
+@media (max-width: 345px) { nav.tabs button { font-size: 10px; letter-spacing: -0.03em; } }

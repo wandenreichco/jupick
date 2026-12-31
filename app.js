@@ -918,8 +918,36 @@
       <button type="button" data-act="tab" data-v="cards"${cur('cards')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/></svg>픽</button>
       <button type="button" data-act="tab" data-v="search"${cur('search')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>검색</button>
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
-      <button type="button" data-act="tab" data-v="me"${cur('me')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.200 1.900 7 5.500"/></svg>내 프로필</button>
+      <button type="button" data-act="tab" data-v="me"${cur('me')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>내 프로필</button>
+      <button type="button" data-act="tab" data-v="help"${cur('help')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8"/><path d="M12 17h.01"/></svg>고객센터</button>
     </nav>`;
+  }
+
+  const HELP_MAIL = 'wandenreich.co@gmail.com';
+  const FAQ = [
+    ['진짜 돈이 드나요?', '아니요. Jupick은 가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 실제 주식이 사지지도 않아요.'],
+    ['가상머니는 언제 들어오나요?', '앱에 들어온 날마다 한 번 들어와요. 안 들어온 날 몫은 없고, 쓰고 남은 돈은 다음 날로 그대로 넘어가요.'],
+    ['한 번에 얼마씩 사나요?', '카드를 오른쪽으로 넘기거나 매수를 누르면 1만원어치를 사요. 매수 버튼을 꾹 누르고 있으면 3만원, 5만원, 10만원으로 올라가고 손을 떼면 그 금액만큼 사요.'],
+    ['산 종목은 어떻게 파나요?', '다음에 들어오면 보유 종목 카드가 먼저 나와요. 거기서 매도를 누르거나, 내 포트폴리오에서 종목을 눌러 팔 수 있어요.'],
+    ['시세는 실시간인가요?', '아니요. 조금 늦은 시세예요. 장이 끝난 뒤에 사면 그날 종가로 사져요.'],
+    ['주말이나 공휴일에는 왜 못 사나요?', '실제 주식시장이 쉬는 날에는 Jupick에서도 사고팔 수 없어요. 카드를 넘겨보는 건 그대로 돼요.'],
+    ['수익률은 어떻게 계산하나요?', '주식을 산 금액을 기준으로 계산해요. 코스피와 비교할 때는 같은 날 같은 돈으로 코스피를 샀다면 어땠을지와 견줘요.'],
+    ['로그인하면 다른 폰에서도 이어지나요?', '아직은 안 돼요. 포트폴리오는 지금 쓰는 기기에만 저장돼요. 브라우저 기록을 지우면 함께 지워질 수 있어요.'],
+  ];
+  function helpTab() {
+    return `<div class="scroll help">
+      <h2 class="help-h">고객센터</h2>
+      <div class="sec-title"><b>자주 묻는 질문</b></div>
+      <section class="panel help-faq" aria-label="자주 묻는 질문">${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</section>
+      <div class="sec-title"><b>문의하기</b></div>
+      <section class="panel help-ask" aria-label="문의하기">
+        <p>궁금한 점이나 불편한 점을 메일로 보내 주세요.</p>
+        <a class="btn" href="mailto:${HELP_MAIL}?subject=${encodeURIComponent('Jupick 문의')}">메일로 문의하기</a>
+        <span class="help-mail">${HELP_MAIL}</span>
+      </section>
+      <a class="help-link" href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>
+      <p class="small">가상머니로 하는 모의투자예요. 실제 돈은 오가지 않고, 시세는 지연될 수 있어요. 투자 권유가 아니에요.</p>
+    </div>`;
   }
 
   function cardsTab() {
@@ -1289,7 +1317,7 @@
         <button type="button" class="btn" data-act="start">카드 넘기러 가기</button>
       </main>`;
     } else {
-      html = `${topBar()}<div class="body">${S.tab === 'port' ? portTab() : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
+      html = `${topBar()}<div class="body">${S.tab === 'port' ? (gated() && !S.investedEver ? samplePort() : portTab()) : S.tab === 'search' ? searchTab() : S.tab === 'me' ? profileTab() : S.tab === 'help' ? helpTab() : cardsTab()}</div>${tabs()}${view.detail ? detailSheet(view.detail) : ''}${view.loginAsk && !view.ask && !view.detail ? loginSheet() : ''}${view.report ? reportSheet() : ''}${view.ask ? askSheet() : ''}`;
     }
     $app.innerHTML = html;
     fitCard();
@@ -1477,6 +1505,7 @@
       if (el) fly(el, a, el.offsetWidth); else act(a);
       return;
     }
+    if (a === 'sampleGo') { gate('port'); return; }
     if (a === 'kakao') { kakaoLogin(); return; }
     if (a === 'loginLater') { view.loginAsk = false; view.loginWhy = ''; charge.amt = 0; save(); track('login_later'); render(); return; }
     if (a === 'kakaoOut') { S.kakao = null; save(); track('logout'); render(); toast('로그아웃했어요. 포트폴리오는 그대로 있어요'); return; }
@@ -1652,10 +1681,30 @@
   const GATE = {
     pick: ['여기서부터는 로그인이 필요해요', '5개까지는 그냥 골라볼 수 있어요. 카카오로 로그인하면 지금까지 고른 그대로 이어서 할 수 있어요.'],
     search: ['검색은 로그인하고 쓸 수 있어요', '카카오로 로그인하면 종목을 찾아서 바로 사고팔 수 있어요. 지금까지 고른 건 그대로 있어요.'],
-    port: ['포트폴리오는 로그인하고 쓸 수 있어요', '카카오로 로그인하면 보유 종목을 열어 보고 사고팔 수 있어요. 지금까지 고른 건 그대로 있어요.'],
+    port: ['내 포트폴리오는 로그인하면 시작돼요', '카카오로 로그인하면 종목을 사고, 내 수익률을 코스피와 비교해 볼 수 있어요. 지금까지 고른 건 그대로 있어요.'],
     me: ['내 프로필은 로그인하면 열려요', '카카오로 로그인하면 내 닉네임으로 프로필이 만들어져요. 지금까지 고른 건 그대로 있어요.'],
   };
   const PICK_FREE = 5;
+  // Not logged in and nothing bought yet: an example portfolio, clearly marked as one.
+  // Any tap on it asks for login. Numbers are made up and fixed.
+  function samplePort() {
+    const ex = [['005930', '삼성전자', 30000, 6.1], ['003230', '삼양식품', 20000, 9.4], ['064350', '현대로템', 10000, -2.3]];
+    const rows = ex.map(([code, name, amt, r]) => `<button type="button" class="hrow" data-act="sampleGo">${logoHTML(stock(code) || { code, name, sector: '' })}<div class="hmain"><div class="n">${esc(name)}</div><div class="m num">산 금액 ${won(amt)}</div></div><div class="rt num"><div class="n">${won(Math.round(amt * (1 + r / 100)))}</div><div class="m ${r >= 0 ? 'up' : 'down'}">${r >= 0 ? '+' : ''}${r.toFixed(1)}%</div></div></button>`).join('');
+    const me = [0, 0.4, 0.2, 1.1, 1.6, 1.3, 2.4, 3.1, 2.8, 3.9, 4.6, 5.2], ks = [0, 0.2, -0.1, 0.3, 0.6, 0.9, 0.7, 1.2, 1.5, 1.3, 1.8, 2.1];
+    const pts = (a) => a.map((v, i) => `${(i * 300 / 11).toFixed(1)},${(70 - v * 11).toFixed(1)}`).join(' ');
+    return `<div class="scroll sample">
+      <div class="sample-h"><span class="sample-tag">예시 화면</span><b>코스피를 이긴 포트폴리오는 이렇게 보여요</b><p>아래 숫자는 보여주기용이에요. 종목을 사면 내 포트폴리오로 바뀌어요.</p></div>
+      <button type="button" class="panel sample-top" data-act="sampleGo">
+        <div class="label">수익률 <span class="sample-tag">예시</span></div><div class="sample-ret num up">+5.2%</div>
+        <div class="sample-vs">코스피보다 3.1%p 앞서고 있어요</div>
+        <svg viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts(ks)}" fill="none" stroke="#8A93A3" stroke-width="1.5" stroke-dasharray="4 3"/><polyline points="${pts(me)}" fill="none" stroke="#CC0000" stroke-width="2"/></svg>
+        <div class="sample-key"><span><i style="background:#CC0000"></i>나</span><span><i style="background:#8A93A3"></i>코스피</span></div>
+      </button>
+      <div class="sec-title"><b>보유 종목</b><span class="sample-tag">예시</span></div>
+      <section class="panel hold" aria-label="예시 보유 종목"><div class="hlist">${rows}</div></section>
+      <button type="button" class="btn primary" data-act="sampleGo">내 포트폴리오 만들기</button>
+    </div>`;
+  }
   function gated() { return kakaoOn() && !S.kakao && S.screen === 'app' && S.loginFail !== today(); }
   function gate(why) {
     if (!gated()) return false;
