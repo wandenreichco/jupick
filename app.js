@@ -957,7 +957,7 @@
     if (j && j.error === 'login') { S.agoraSession = ''; save(); }
     return j || { ok: false, error: 'network' };
   }
-  const AG_KIND = { buy: '매수 의견', sell: '매도 의견', analysis: '분석' };
+  const AG_KIND = { buy: '매수', sell: '매도', analysis: '분석' };
   function agoWhen(iso) {
     const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
     if (m < 1) return '방금'; if (m < 60) return m + '분 전'; if (m < 1440) return Math.floor(m / 60) + '시간 전';
@@ -996,14 +996,14 @@
       ? `<form class="panel ag-write" id="agform">
           <div class="ag-kinds" role="radiogroup" aria-label="글 종류">${['buy', 'sell', 'analysis'].map((k) => `<button type="button" class="${k}" role="radio" data-act="agoraKind" data-v="${k}" aria-checked="${(view.agPostKind || 'analysis') === k}">${AG_KIND[k]}</button>`).join('')}</div>
           <textarea id="agtext" maxlength="500" rows="3" placeholder="오늘 고른 종목, 어떻게 보세요?" aria-label="글 내용">${esc(view.agText || '')}</textarea>
-          <div class="ag-wrow"><select id="agtag" aria-label="종목 태그"><option value="">종목 태그 없음</option>${agoraTags().map((x) => `<option value="${esc(x.code)}"${view.agTag === x.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button type="submit" class="btn ag-send">올리기</button></div>
+          <div class="ag-wrow"><select id="agtag" aria-label="종목 태그"><option value="">${(view.agPostKind || 'analysis') === 'analysis' ? '종목 태그 없음' : '종목 태그 고르기'}</option>${agoraTags().map((x) => `<option value="${esc(x.code)}"${view.agTag === x.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button type="submit" class="btn ag-send">올리기</button></div>
         </form>`
       : `<section class="panel ag-write off"><p>${S.kakao ? '글을 쓰려면 카카오 로그인을 한 번 더 해 주세요. 아고라가 열리기 전에 로그인한 계정이라 그래요.' : '글은 카카오로 로그인하고 쓸 수 있어요. 읽는 건 누구나 돼요.'}</p>${KAKAO_BTN}</section>`;
     return `<div class="scroll agora">
       <div class="ag-h"><h2 class="help-h">아고라</h2><button type="button" class="linkbtn" data-act="agoraReload">새로 고침</button></div>
       <p class="agora-lead">가상 투자 의견을 나누는 곳이에요. 글은 각자의 생각이고, 투자 권유가 아니에요.</p>
       ${write}
-      <div class="ag-filter" role="group" aria-label="글 종류로 보기">${[['', '전체'], ['buy', '매수 의견'], ['sell', '매도 의견'], ['analysis', '분석']].map(([k, n]) => `<button type="button" data-act="agoraFilter" data-v="${k}" aria-pressed="${(view.agKind || '') === k}">${n}</button>`).join('')}</div>
+      <div class="ag-filter" role="group" aria-label="글 종류로 보기">${[['', '전체'], ['buy', '매수'], ['sell', '매도'], ['analysis', '분석']].map(([k, n]) => `<button type="button" data-act="agoraFilter" data-v="${k}" aria-pressed="${(view.agKind || '') === k}">${n}</button>`).join('')}</div>
       <div class="ag-sort" role="group" aria-label="정렬"><button type="button" data-act="agoraSort" data-v="top" aria-pressed="${(view.agSort || 'top') === 'top'}">좋아요순</button><button type="button" data-act="agoraSort" data-v="new" aria-pressed="${view.agSort === 'new'}">최신</button></div>
       <div class="ag-list" id="aglist">${agoraList()}</div>
     </div>`;
@@ -1012,8 +1012,10 @@
     const t = document.getElementById('agtext'), g = document.getElementById('agtag');
     const body = (t ? t.value : '').trim();
     if (!body) { toast('내용을 적어 주세요'); return; }
-    if (AG.busy) return; AG.busy = true;
     const st = g && g.value ? stock(g.value) : null;
+    const kind = view.agPostKind || 'analysis';
+    if (kind !== 'analysis' && !st) { toast(AG_KIND[kind] + ' 글은 종목 태그를 골라 주세요'); if (g) g.focus(); return; }
+    if (AG.busy) return; AG.busy = true;
     const j = await agoraCall({ action: 'post', body, kind: view.agPostKind || 'analysis', tag_code: st ? st.code : '', tag_name: st ? st.name : '' }).catch(() => ({ ok: false, error: 'network' }));
     AG.busy = false;
     if (j.ok) { view.agText = ''; view.agTag = ''; track('agora_post', { tag: st ? st.code : '' }); await agoraLoad(true); render(); toast('글을 올렸어요'); return; }
