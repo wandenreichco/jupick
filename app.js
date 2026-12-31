@@ -1245,7 +1245,7 @@
       const p = priceOf(x.code), c = chgOf(x.code);
       const s = stock(x.code) || { code: x.code, name: x.name, sector: x.market };
       const sub = s.ext ? (s.sector && s.sector !== s.market ? s.sector : x.market) : (s.sector || x.market);
-      return `<button type="button" class="srow" data-act="detailCode" data-v="${esc(x.code)}">${logoHTML(s)}<div class="hmain"><div class="n">${mark(x.name)}${S.holdings[x.code] ? '<em class="own">보유</em>' : ''}</div><div class="m">${esc(sub)}</div></div><span class="spark" data-c="${esc(x.code)}">${sparkSVG(x.code, c)}</span><div class="rt num"><div class="n">${p ? priceTxt(p) : '-'}</div><div class="m ${c > 0.005 ? 'up' : c < -0.005 ? 'down' : ''}">${c > 0.005 ? '▲ ' : c < -0.005 ? '▼ ' : ''}${pct(c).replace(/^[+-]/, '')}</div></div></button>`;
+      return `<button type="button" class="srow" data-act="detailCode" data-v="${esc(x.code)}">${logoHTML(s)}<div class="hmain"><div class="n"><span class="nm">${mark(x.name)}</span></div><div class="m">${S.holdings[x.code] ? '<em class="own">보유</em>' : ''}${esc(sub)}</div></div><span class="spark" data-c="${esc(x.code)}">${sparkSVG(x.code, c)}</span><div class="rt num"><div class="n">${p ? priceTxt(p) : '-'}</div><div class="m ${c > 0.005 ? 'up' : c < -0.005 ? 'down' : ''}">${c > 0.005 ? '▲ ' : c < -0.005 ? '▼ ' : ''}${pct(c).replace(/^[+-]/, '')}</div></div></button>`;
     }).join('') + '</div>';
   }
   function searchTab() {
@@ -1284,7 +1284,7 @@
         <div class="mix-l num">${parts.map((q) => `<div><i style="background:${esc(q.c)}"></i><span>${esc(q.name)}</span><b>${((q.v / P.value) * 100).toFixed(0)}%</b></div>`).join('')}</div>
       </div>`;
     }
-    return `<div class="scroll">
+    return `<div class="scroll port">
       ${survey}
       <section class="panel" aria-label="내 수익률">
         <div class="rethead">
