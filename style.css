@@ -1095,3 +1095,6 @@ nav.tabs button { font-size: 10.5px; padding: 0 1px; }
 .ag-like[aria-pressed="true"] { background: #FBE3E3; color: var(--red); }
 .ag-like:active { transform: scale(.96); }
 .scroll.agora, .scroll.help, .scroll.sample, .scroll.search { padding-bottom: 84px; }
+.ag-sort { display: flex; gap: 6px; }
+.ag-sort button { height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: #fff; color: #6A707B; font: inherit; font-size: 13px; font-weight: 700; }
+.ag-sort button[aria-pressed="true"] { background: var(--ink); color: #fff; }

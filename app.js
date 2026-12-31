@@ -966,7 +966,11 @@
   function agoraList() {
     if (!AG.posts) return AG.err ? '<div class="empty">글을 불러오지 못했어요. <button type="button" class="linkbtn" data-act="agoraReload">다시 불러오기</button></div>' : '<div class="empty">글을 불러오는 중이에요.</div>';
     if (!AG.posts.length) return '<div class="empty">아직 글이 없어요. 첫 글을 남겨 보세요.</div>';
-    return AG.posts.map((p) => `<article class="ag-post${p.pinned ? ' pin' : ''}">
+    const hid = new Set((S.agHidden || []).map(String));
+    const list = AG.posts.filter((p) => !hid.has(String(p.id)));
+    const top = (view.agSort || 'top') === 'top';
+    list.sort((a, b) => (b.pinned - a.pinned) || (top ? (b.likes || 0) - (a.likes || 0) : 0) || (Date.parse(b.at) - Date.parse(a.at)));
+    return list.map((p) => `<article class="ag-post${p.pinned ? ' pin' : ''}">
         <div class="ag-top"><b>${esc(p.nick)}</b>${p.pinned ? '<span class="ag-pin">고정</span>' : `<span class="ag-when">${agoWhen(p.at)}</span>`}</div>
         <p class="ag-body">${esc(p.body)}</p>
         <div class="ag-foot"><span class="ag-left"><button type="button" class="ag-like" data-act="agoraLike" data-v="${p.id}" aria-pressed="${p.liked ? 'true' : 'false'}" aria-label="좋아요 ${p.likes || 0}개"><svg width="16" height="16" viewBox="0 0 24 24" fill="${p.liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><span class="num">${p.likes || 0}</span></button>${p.tag_code ? `<button type="button" class="ag-tag" data-act="agoraTag" data-v="${esc(p.tag_code)}">${esc(p.tag_name || p.tag_code)}</button>` : ''}</span>${p.pinned ? '' : p.mine ? `<button type="button" class="linkbtn" data-act="agoraDel" data-v="${p.id}">삭제</button>` : `<button type="button" class="linkbtn" data-act="agoraReport" data-v="${p.id}">신고</button>`}</div>
@@ -995,6 +999,7 @@
       <div class="ag-h"><h2 class="help-h">아고라</h2><button type="button" class="linkbtn" data-act="agoraReload">새로 고침</button></div>
       <p class="agora-lead">가상 투자 이야기를 나누는 곳이에요. 매수·매도 권유는 하지 말아 주세요.</p>
       ${write}
+      <div class="ag-sort" role="group" aria-label="정렬"><button type="button" data-act="agoraSort" data-v="top" aria-pressed="${(view.agSort || 'top') === 'top'}">좋아요순</button><button type="button" data-act="agoraSort" data-v="new" aria-pressed="${view.agSort === 'new'}">최신</button></div>
       <div class="ag-list" id="aglist">${agoraList()}</div>
     </div>`;
   }
@@ -1582,6 +1587,7 @@
       return;
     }
     if (a === 'sampleGo') { gate('port'); return; }
+    if (a === 'agoraSort') { view.agSort = v; render(); return; }
     if (a === 'agoraReload') { AG.posts = null; agoraDraw(); agoraLoad(true); return; }
     if (a === 'agoraTag') { if (gate('search')) return; openDetail(v); return; }
     if (a === 'agoraLike') {
@@ -1603,7 +1609,8 @@
       agoraCall({ action: del ? 'delete' : 'report', id: Number(v) }).then((j) => {
         if (!j.ok) { toast(del ? '지우지 못했어요. 잠시 뒤 다시 해 주세요' : '신고하지 못했어요. 잠시 뒤 다시 해 주세요'); if (j.error === 'login') render(); return; }
         if (del && AG.posts) AG.posts = AG.posts.filter((p) => String(p.id) !== String(v));
-        agoraDraw(); toast(del ? '글을 지웠어요' : '신고했어요. 여러 번 신고된 글은 가려져요');
+        if (!del) { S.agHidden = (S.agHidden || []).concat(String(v)).slice(-200); save(); }   // gone from the reporter's own list at once
+        agoraDraw(); toast(del ? '글을 지웠어요' : '신고했어요. 이 글은 이제 안 보여요');
       }).catch(() => toast('잠시 뒤 다시 해 주세요'));
       return;
     }
