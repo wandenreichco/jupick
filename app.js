@@ -957,6 +957,7 @@
     if (j && j.error === 'login') { S.agoraSession = ''; save(); }
     return j || { ok: false, error: 'network' };
   }
+  const AG_KIND = { buy: '매수 의견', sell: '매도 의견', analysis: '분석' };
   function agoWhen(iso) {
     const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
     if (m < 1) return '방금'; if (m < 60) return m + '분 전'; if (m < 1440) return Math.floor(m / 60) + '시간 전';
@@ -967,11 +968,13 @@
     if (!AG.posts) return AG.err ? '<div class="empty">글을 불러오지 못했어요. <button type="button" class="linkbtn" data-act="agoraReload">다시 불러오기</button></div>' : '<div class="empty">글을 불러오는 중이에요.</div>';
     if (!AG.posts.length) return '<div class="empty">아직 글이 없어요. 첫 글을 남겨 보세요.</div>';
     const hid = new Set((S.agHidden || []).map(String));
-    const list = AG.posts.filter((p) => !hid.has(String(p.id)));
+    const f = view.agKind || '';
+    const list = AG.posts.filter((p) => !hid.has(String(p.id)) && (!f || p.pinned || p.kind === f));
+    if (f && !list.some((p) => !p.pinned)) return '<div class="empty">아직 ' + AG_KIND[f] + ' 글이 없어요. 첫 글을 남겨 보세요.</div>';
     const top = (view.agSort || 'top') === 'top';
     list.sort((a, b) => (b.pinned - a.pinned) || (top ? (b.likes || 0) - (a.likes || 0) : 0) || (Date.parse(b.at) - Date.parse(a.at)));
     return list.map((p) => `<article class="ag-post${p.pinned ? ' pin' : ''}">
-        <div class="ag-top"><b>${esc(p.nick)}</b>${p.pinned ? '<span class="ag-pin">고정</span>' : `<span class="ag-when">${agoWhen(p.at)}</span>`}</div>
+        <div class="ag-top">${p.kind && AG_KIND[p.kind] ? `<span class="ag-kind ${p.kind}">${AG_KIND[p.kind]}</span>` : ''}<b>${esc(p.nick)}</b>${p.pinned ? '<span class="ag-pin">고정</span>' : `<span class="ag-when">${agoWhen(p.at)}</span>`}</div>
         <p class="ag-body">${esc(p.body)}</p>
         <div class="ag-foot"><span class="ag-left"><button type="button" class="ag-like" data-act="agoraLike" data-v="${p.id}" aria-pressed="${p.liked ? 'true' : 'false'}" aria-label="좋아요 ${p.likes || 0}개"><svg width="16" height="16" viewBox="0 0 24 24" fill="${p.liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><span class="num">${p.likes || 0}</span></button>${p.tag_code ? `<button type="button" class="ag-tag" data-act="agoraTag" data-v="${esc(p.tag_code)}">${esc(p.tag_name || p.tag_code)}</button>` : ''}</span>${p.pinned ? '' : p.mine ? `<button type="button" class="linkbtn" data-act="agoraDel" data-v="${p.id}">삭제</button>` : `<button type="button" class="linkbtn" data-act="agoraReport" data-v="${p.id}">신고</button>`}</div>
       </article>`).join('');
@@ -991,14 +994,16 @@
     const can = S.kakao && S.agoraSession;
     const write = can
       ? `<form class="panel ag-write" id="agform">
+          <div class="ag-kinds" role="radiogroup" aria-label="글 종류">${['buy', 'sell', 'analysis'].map((k) => `<button type="button" class="${k}" role="radio" data-act="agoraKind" data-v="${k}" aria-checked="${(view.agPostKind || 'analysis') === k}">${AG_KIND[k]}</button>`).join('')}</div>
           <textarea id="agtext" maxlength="500" rows="3" placeholder="오늘 고른 종목, 어떻게 보세요?" aria-label="글 내용">${esc(view.agText || '')}</textarea>
           <div class="ag-wrow"><select id="agtag" aria-label="종목 태그"><option value="">종목 태그 없음</option>${agoraTags().map((x) => `<option value="${esc(x.code)}"${view.agTag === x.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button type="submit" class="btn ag-send">올리기</button></div>
         </form>`
       : `<section class="panel ag-write off"><p>${S.kakao ? '글을 쓰려면 카카오 로그인을 한 번 더 해 주세요. 아고라가 열리기 전에 로그인한 계정이라 그래요.' : '글은 카카오로 로그인하고 쓸 수 있어요. 읽는 건 누구나 돼요.'}</p>${KAKAO_BTN}</section>`;
     return `<div class="scroll agora">
       <div class="ag-h"><h2 class="help-h">아고라</h2><button type="button" class="linkbtn" data-act="agoraReload">새로 고침</button></div>
-      <p class="agora-lead">가상 투자 이야기를 나누는 곳이에요. 매수·매도 권유는 하지 말아 주세요.</p>
+      <p class="agora-lead">가상 투자 의견을 나누는 곳이에요. 글은 각자의 생각이고, 투자 권유가 아니에요.</p>
       ${write}
+      <div class="ag-filter" role="group" aria-label="글 종류로 보기">${[['', '전체'], ['buy', '매수 의견'], ['sell', '매도 의견'], ['analysis', '분석']].map(([k, n]) => `<button type="button" data-act="agoraFilter" data-v="${k}" aria-pressed="${(view.agKind || '') === k}">${n}</button>`).join('')}</div>
       <div class="ag-sort" role="group" aria-label="정렬"><button type="button" data-act="agoraSort" data-v="top" aria-pressed="${(view.agSort || 'top') === 'top'}">좋아요순</button><button type="button" data-act="agoraSort" data-v="new" aria-pressed="${view.agSort === 'new'}">최신</button></div>
       <div class="ag-list" id="aglist">${agoraList()}</div>
     </div>`;
@@ -1009,7 +1014,7 @@
     if (!body) { toast('내용을 적어 주세요'); return; }
     if (AG.busy) return; AG.busy = true;
     const st = g && g.value ? stock(g.value) : null;
-    const j = await agoraCall({ action: 'post', body, tag_code: st ? st.code : '', tag_name: st ? st.name : '' }).catch(() => ({ ok: false, error: 'network' }));
+    const j = await agoraCall({ action: 'post', body, kind: view.agPostKind || 'analysis', tag_code: st ? st.code : '', tag_name: st ? st.name : '' }).catch(() => ({ ok: false, error: 'network' }));
     AG.busy = false;
     if (j.ok) { view.agText = ''; view.agTag = ''; track('agora_post', { tag: st ? st.code : '' }); await agoraLoad(true); render(); toast('글을 올렸어요'); return; }
     if (j.error === 'login') { render(); return; }
@@ -1588,6 +1593,8 @@
     }
     if (a === 'sampleGo') { gate('port'); return; }
     if (a === 'agoraSort') { view.agSort = v; render(); return; }
+    if (a === 'agoraFilter') { view.agKind = v; render(); return; }
+    if (a === 'agoraKind') { view.agPostKind = v; render(); const t = document.getElementById('agtext'); if (t && view.agText) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
     if (a === 'agoraReload') { AG.posts = null; agoraDraw(); agoraLoad(true); return; }
     if (a === 'agoraTag') { if (gate('search')) return; openDetail(v); return; }
     if (a === 'agoraLike') {

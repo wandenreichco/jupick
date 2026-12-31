@@ -1098,3 +1098,17 @@ nav.tabs button { font-size: 10.5px; padding: 0 1px; }
 .ag-sort { display: flex; gap: 6px; }
 .ag-sort button { height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: #fff; color: #6A707B; font: inherit; font-size: 13px; font-weight: 700; }
 .ag-sort button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.ag-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ag-kinds button { height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #6A707B; font: inherit; font-size: 13px; font-weight: 700; }
+.ag-kinds button.buy[aria-checked="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.ag-kinds button.sell[aria-checked="true"] { background: #1F4FB5; border-color: #1F4FB5; color: #fff; }
+.ag-kinds button.analysis[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.ag-kind { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; flex-shrink: 0; }
+.ag-kind.buy { color: var(--red); background: #FBE3E3; } .ag-kind.sell { color: #1F4FB5; background: #E3EBFB; } .ag-kind.analysis { color: #3A404B; background: #EEF0F3; }
+.ag-filter { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } .ag-filter::-webkit-scrollbar { display: none; }
+.ag-filter button { flex-shrink: 0; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: #fff; color: #6A707B; font: inherit; font-size: 13px; font-weight: 700; }
+.ag-filter button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.ag-sort { justify-content: flex-end; margin-top: -4px; }
+.ag-sort button { height: 28px; padding: 0 4px; background: transparent; border-radius: 0; color: #9AA1AD; }
+.ag-sort button[aria-pressed="true"] { background: transparent; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.ag-filter, .ag-sort, .ag-write, .ag-list { flex-shrink: 0; }
