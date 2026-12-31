@@ -19,7 +19,7 @@ adb exec-out screencap -p > shots/android-3-hold.png
 wait $!; sleep 3
 adb shell input tap 675 2260; sleep 3   # portfolio tab
 adb exec-out screencap -p > shots/android-4-portfolio.png
-adb shell input tap 405 2260; sleep 3   # search tab
+adb shell input tap 405 2260; sleep 10   # search tab; small logos come from the network
 adb exec-out screencap -p > shots/android-5-search.png
 adb shell input tap 945 2260; sleep 3   # profile tab
 adb exec-out screencap -p > shots/android-6-profile.png
