@@ -1004,3 +1004,6 @@ nav.tabs button { font-size: 11px; letter-spacing: -0.01em; white-space: nowrap;
 .act.go .xn { position: absolute; right: 10px; top: -16px; min-width: 38px; height: 30px; padding: 0 9px; border-radius: 15px; background: #F2B824; color: #3A2A00; font-style: normal; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(0,0,0,.2); animation: xn .22s cubic-bezier(.2,.9,.3,1.5); }
 @keyframes xn { from { transform: scale(.4) translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .act.go.bump, .act.go .xn { animation: none; } }
+/* market closed (weekend, holiday): trading buttons step back, browsing stays */
+.mkt-closed .act.go, .mkt-closed .act.have { background: #DADDE3; color: #7A808B; box-shadow: none; border-color: transparent; }
+.mkt-closed .deck-head .sub { color: var(--red); font-weight: 700; }
