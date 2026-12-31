@@ -920,7 +920,7 @@
       <button type="button" data-act="tab" data-v="port"${cur('port')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>내 포트폴리오</button>
       <button type="button" data-act="tab" data-v="agora"${cur('agora')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3.5V15H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" transform="translate(2 0)"/></svg>아고라</button>
       <button type="button" data-act="tab" data-v="help"${cur('help')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8"/><path d="M12 17h.01"/></svg>고객센터</button>
-    </nav>${S.tab === 'me' ? '' : `<button type="button" class="fab${S.tab === 'cards' ? ' up' : ''}" data-act="tab" data-v="me" aria-label="내 프로필">${S.kakao && S.kakao.nick ? `<b>${esc(S.kakao.nick.slice(0, 1))}</b>` : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>'}</button>`}`;
+    </nav>${S.tab === 'me' || (S.tab === 'agora' && view.agWrite) ? '' : `<button type="button" class="fab${S.tab === 'cards' ? ' up' : ''}" data-act="tab" data-v="me" aria-label="내 프로필"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.8 20.6c.9-4.3 4.2-6.6 8.2-6.6s7.3 2.3 8.2 6.6c.1.5-.3.9-.8.9H4.6c-.5 0-.9-.4-.8-.9z"/></svg></button>`}`;
   }
 
   const HELP_MAIL = 'wandenreich.co@gmail.com';
@@ -975,8 +975,8 @@
     list.sort((a, b) => (b.pinned - a.pinned) || (top ? (b.likes || 0) - (a.likes || 0) : 0) || (Date.parse(b.at) - Date.parse(a.at)));
     return list.map((p) => `<article class="ag-post${p.pinned ? ' pin' : ''}">
         <div class="ag-top">${p.kind && AG_KIND[p.kind] ? `<span class="ag-kind ${p.kind}">${AG_KIND[p.kind]}</span>` : ''}<b>${esc(p.nick)}</b>${p.pinned ? '<span class="ag-pin">고정</span>' : `<span class="ag-when">${agoWhen(p.at)}</span>`}</div>
-        <p class="ag-body">${esc(p.body)}</p>
-        <div class="ag-foot"><span class="ag-left"><button type="button" class="ag-like" data-act="agoraLike" data-v="${p.id}" aria-pressed="${p.liked ? 'true' : 'false'}" aria-label="좋아요 ${p.likes || 0}개"><svg width="16" height="16" viewBox="0 0 24 24" fill="${p.liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><span class="num">${p.likes || 0}</span></button><button type="button" class="ag-like ag-cbtn" data-act="agoraOpen" data-v="${p.id}" aria-expanded="${String(AG.open) === String(p.id)}" aria-label="댓글 ${p.comments || 0}개"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg><span class="num">${p.comments || 0}</span></button>${p.tag_code ? `<button type="button" class="ag-tag" data-act="agoraTag" data-v="${esc(p.tag_code)}">${esc(p.tag_name || p.tag_code)}</button>` : ''}</span>${p.pinned ? '' : p.mine ? `<button type="button" class="linkbtn" data-act="agoraDel" data-v="${p.id}">삭제</button>` : `<button type="button" class="linkbtn" data-act="agoraReport" data-v="${p.id}">신고</button>`}</div>
+        <p class="ag-body">${agoraBody(p)}</p>
+        <div class="ag-foot"><span class="ag-left"><button type="button" class="ag-like" data-act="agoraLike" data-v="${p.id}" aria-pressed="${p.liked ? 'true' : 'false'}" aria-label="좋아요 ${p.likes || 0}개"><svg width="16" height="16" viewBox="0 0 24 24" fill="${p.liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><span class="num">${p.likes || 0}</span></button><button type="button" class="ag-like ag-cbtn" data-act="agoraOpen" data-v="${p.id}" aria-expanded="${String(AG.open) === String(p.id)}" aria-label="댓글 ${p.comments || 0}개"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg><span class="num">${p.comments || 0}</span></button>${p.tag_code && !agoraPostTags(p).some((t) => String(p.body).includes('#' + t.name)) ? `<button type="button" class="ag-tag" data-act="agoraTag" data-v="${esc(p.tag_code)}">${esc(p.tag_name || p.tag_code)}</button>` : ''}</span>${p.pinned ? '' : p.mine ? `<button type="button" class="linkbtn" data-act="agoraDel" data-v="${p.id}">삭제</button>` : `<button type="button" class="linkbtn" data-act="agoraReport" data-v="${p.id}">신고</button>`}</div>
         ${String(AG.open) === String(p.id) ? agoraComments(p) : ''}
       </article>`).join('');
   }
@@ -1023,16 +1023,76 @@
     Object.keys(S.holdings || {}).forEach(add); (S.recent || []).forEach(add); STOCKS.forEach((x) => add(x.code));
     return out.slice(0, 80);
   }
+  function agoraPostTags(p) { return Array.isArray(p.tags) && p.tags.length ? p.tags : (p.tag_code ? [{ code: p.tag_code, name: p.tag_name }] : []); }
+  function agoraBody(p) {
+    let b = esc(p.body);
+    // Longest names first, so "#삼성전자우" is not cut at "#삼성전자".
+    agoraPostTags(p).filter((t) => t && t.name).sort((x, y) => y.name.length - x.name.length).forEach((t, n) => { b = b.split('#' + esc(t.name)).join('\u0001' + n + '\u0002'); });
+    agoraPostTags(p).filter((t) => t && t.name).sort((x, y) => y.name.length - x.name.length).forEach((t, n) => { b = b.split('\u0001' + n + '\u0002').join(`<button type="button" class="ag-hash" data-act="agoraTag" data-v="${esc(t.code)}">#${esc(t.name)}</button>`); });
+    return b;
+  }
+  function agoraCompose() {
+    const k = view.agPostKind || 'analysis';
+    return `<div class="scroll agora ag-compose">
+      <form id="agform">
+        <div class="ag-ctopbar"><button type="button" class="linkbtn" data-act="agoraCancel">취소</button><b>글쓰기</b><button type="submit" class="btn ag-send">올리기</button></div>
+        <div class="ag-kinds" role="radiogroup" aria-label="글 종류">${['buy', 'sell', 'analysis'].map((x) => `<button type="button" class="${x}" role="radio" data-act="agoraKind" data-v="${x}" aria-checked="${k === x}">${AG_KIND[x]}</button>`).join('')}</div>
+        <textarea id="agtext" maxlength="500" rows="7" placeholder="오늘 고른 종목, 어떻게 보세요?&#10;#을 치면 종목을 찾아 태그할 수 있어요." aria-label="글 내용">${esc(view.agText || '')}</textarea>
+        <div class="ag-crow"><button type="button" class="ag-hashbtn" data-act="agoraHash"># 종목 태그</button><span class="ag-count" id="agcount">${(view.agText || '').length} / 500</span></div>
+        <div class="ag-sug" id="agsug" aria-label="종목 찾기 결과"></div>
+        <p class="ag-cnote2">${k === 'analysis' ? '분석 글은 종목 태그 없이도 올릴 수 있어요.' : AG_KIND[k] + ' 글은 #으로 종목을 하나 이상 태그해 주세요.'} 태그는 3개까지 달 수 있어요.</p>
+      </form>
+    </div>`;
+  }
+  // The "#word" being typed just before the caret, or null.
+  function agoraHashAt(t) {
+    if (!t) return null;
+    const pos = t.selectionStart == null ? t.value.length : t.selectionStart;
+    const m = /#([^\s#]{0,20})$/.exec(t.value.slice(0, pos));
+    return m ? { q: m[1], start: pos - m[0].length, end: pos } : null;
+  }
+  function agoraSuggest() {
+    const box = document.getElementById('agsug'), t = document.getElementById('agtext');
+    const c = document.getElementById('agcount'); if (c && t) c.textContent = t.value.length + ' / 500';
+    if (!box) return;
+    const h = agoraHashAt(t);
+    if (!h) { box.innerHTML = ''; return; }
+    const q = normQ(h.q);
+    let list;
+    if (!q) list = agoraTags().slice(0, 6);
+    else {
+      const onlyCho = [...q].every((ch) => CHO.includes(ch));
+      list = searchIndex().filter((x) => (onlyCho ? x.cho.includes(q) : x.key.includes(q)) || x.code.startsWith(q))
+        .sort((a, b) => (b.key.startsWith(q) - a.key.startsWith(q)) || (b.cap - a.cap)).slice(0, 6);
+    }
+    box.innerHTML = list.length
+      ? list.map((x) => `<button type="button" data-act="agoraPick" data-v="${esc(x.code)}">${logoHTML(stock(x.code) || x)}<b>#${esc(x.name)}</b></button>`).join('')
+      : `<p class="ag-cnote2">'${esc(h.q)}'에 맞는 종목이 없어요.</p>`;
+  }
+  // Tagged stocks whose #name is still in the text, in the order they appear.
+  function agoraUsed(body) {
+    return (view.agTags || []).filter((x) => body.includes('#' + x.name)).sort((a, b) => body.indexOf('#' + a.name) - body.indexOf('#' + b.name)).map((x) => ({ code: x.code, name: x.name }));
+  }
+  function agoraPick(code) {
+    const t = document.getElementById('agtext'), st = stock(code);
+    if (!t || !st) return;
+    const h = agoraHashAt(t) || { start: t.value.length, end: t.value.length };
+    const used = agoraUsed(t.value);
+    if (used.length >= 3 && !used.some((x) => x.code === st.code)) { toast('종목 태그는 3개까지 달 수 있어요'); return; }
+    const ins = '#' + st.name + ' ';
+    t.value = (t.value.slice(0, h.start) + ins + t.value.slice(h.end)).slice(0, 500);
+    view.agText = t.value;
+    view.agTags = (view.agTags || []).filter((x) => x.code !== st.code).concat([{ code: st.code, name: st.name }]);
+    const pos = Math.min(h.start + ins.length, t.value.length);
+    t.focus(); t.setSelectionRange(pos, pos); agoraSuggest();
+  }
   function agoraTab() {
     agoraLoad(false);
     const can = S.kakao && S.agoraSession;
-    const write = can
-      ? `<form class="panel ag-write" id="agform">
-          <div class="ag-kinds" role="radiogroup" aria-label="글 종류">${['buy', 'sell', 'analysis'].map((k) => `<button type="button" class="${k}" role="radio" data-act="agoraKind" data-v="${k}" aria-checked="${(view.agPostKind || 'analysis') === k}">${AG_KIND[k]}</button>`).join('')}</div>
-          <textarea id="agtext" maxlength="500" rows="3" placeholder="오늘 고른 종목, 어떻게 보세요?" aria-label="글 내용">${esc(view.agText || '')}</textarea>
-          <div class="ag-wrow"><select id="agtag" aria-label="종목 태그"><option value="">${(view.agPostKind || 'analysis') === 'analysis' ? '종목 태그 없음' : '종목 태그 고르기'}</option>${agoraTags().map((x) => `<option value="${esc(x.code)}"${view.agTag === x.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button type="submit" class="btn ag-send">올리기</button></div>
-        </form>`
-      : `<section class="panel ag-write off"><p>${S.kakao ? '글을 쓰려면 카카오 로그인을 한 번 더 해 주세요. 아고라가 열리기 전에 로그인한 계정이라 그래요.' : '글은 카카오로 로그인하고 쓸 수 있어요. 읽는 건 누구나 돼요.'}</p>${KAKAO_BTN}</section>`;
+    if (view.agWrite && can) return agoraCompose();
+    const write = S.kakao && !can
+      ? `<section class="panel ag-write off"><p>글을 쓰려면 카카오 로그인을 한 번 더 해 주세요. 아고라가 열리기 전에 로그인한 계정이라 그래요.</p>${KAKAO_BTN}</section>`
+      : `<button type="button" class="ag-new" data-act="agoraWrite"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>${view.agText ? '쓰던 글 이어 쓰기' : '글쓰기'}</button>`;
     return `<div class="scroll agora">
       <div class="ag-h"><h2 class="help-h">아고라</h2><button type="button" class="linkbtn" data-act="agoraReload">새로 고침</button></div>
       <p class="agora-lead">가상 투자 의견을 나누는 곳이에요. 글은 각자의 생각이고, 투자 권유가 아니에요.</p>
@@ -1043,16 +1103,19 @@
     </div>`;
   }
   async function agoraSend() {
-    const t = document.getElementById('agtext'), g = document.getElementById('agtag');
+    const t = document.getElementById('agtext');
     const body = (t ? t.value : '').trim();
     if (!body) { toast('내용을 적어 주세요'); return; }
-    const st = g && g.value ? stock(g.value) : null;
+    // The post's tag is the first tagged stock whose #name is still in the text.
+    const tags = agoraUsed(body);
+    if (tags.length > 3) { toast('종목 태그는 3개까지 달 수 있어요'); return; }
+    const st = tags[0] || null;
     const kind = view.agPostKind || 'analysis';
-    if (kind !== 'analysis' && !st) { toast(AG_KIND[kind] + ' 글은 종목 태그를 골라 주세요'); if (g) g.focus(); return; }
+    if (kind !== 'analysis' && !st) { toast(AG_KIND[kind] + ' 글은 #으로 종목을 태그해 주세요'); if (t) t.focus(); return; }
     if (AG.busy) return; AG.busy = true;
-    const j = await agoraCall({ action: 'post', body, kind: view.agPostKind || 'analysis', tag_code: st ? st.code : '', tag_name: st ? st.name : '' }).catch(() => ({ ok: false, error: 'network' }));
+    const j = await agoraCall({ action: 'post', body, kind: view.agPostKind || 'analysis', tags, tag_code: st ? st.code : '', tag_name: st ? st.name : '' }).catch(() => ({ ok: false, error: 'network' }));
     AG.busy = false;
-    if (j.ok) { view.agText = ''; view.agTag = ''; track('agora_post', { tag: st ? st.code : '' }); await agoraLoad(true); render(); toast('글을 올렸어요'); return; }
+    if (j.ok) { view.agText = ''; view.agTags = []; view.agWrite = false; track('agora_post', { tag: st ? st.code : '' }); await agoraLoad(true); render(); toast('글을 올렸어요'); return; }
     if (j.error === 'login') { render(); return; }
     toast(j.error === 'slow' ? '조금 있다가 다시 올려 주세요' : '글을 올리지 못했어요. 잠시 뒤 다시 해 주세요');
   }
@@ -1060,7 +1123,7 @@
     return `<div class="scroll help">
       <h2 class="help-h">고객센터</h2>
       <div class="sec-title"><b>자주 묻는 질문</b></div>
-      <section class="panel help-faq" aria-label="자주 묻는 질문">${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</section>
+      <section class="panel help-faq" aria-label="자주 묻는 질문">${FAQ.map(([q, a]) => `<details><summary><i class="qa q" aria-hidden="true">Q</i><span>${q}</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="ans"><i class="qa a" aria-hidden="true">A</i><p>${a}</p></div></details>`).join('')}</section>
       <div class="sec-title"><b>문의하기</b></div>
       <section class="panel help-ask" aria-label="문의하기">
         <p>궁금한 점이나 불편한 점을 메일로 보내 주세요.</p>
@@ -1630,6 +1693,18 @@
     if (a === 'sampleGo') { gate('port'); return; }
     if (a === 'agoraSort') { view.agSort = v; render(); return; }
     if (a === 'agoraFilter') { view.agKind = v; render(); return; }
+    if (a === 'agoraWrite') {
+      if (!(S.kakao && S.agoraSession)) { if (!gate('agora')) toast('글은 카카오로 로그인하고 쓸 수 있어요'); return; }
+      view.agWrite = true; render(); const t = document.getElementById('agtext'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return;
+    }
+    if (a === 'agoraCancel') { view.agWrite = false; render(); return; }
+    if (a === 'agoraPick') { agoraPick(v); return; }
+    if (a === 'agoraHash') {
+      const t = document.getElementById('agtext'); if (!t) return;
+      const pos = t.selectionStart == null ? t.value.length : t.selectionStart;
+      if (!agoraHashAt(t)) { const pre = t.value.slice(0, pos); const ins = (pre && !/\s$/.test(pre) ? ' ' : '') + '#'; t.value = (pre + ins + t.value.slice(pos)).slice(0, 500); view.agText = t.value; const p2 = Math.min(pos + ins.length, t.value.length); t.focus(); t.setSelectionRange(p2, p2); } else t.focus();
+      agoraSuggest(); return;
+    }
     if (a === 'agoraKind') { view.agPostKind = v; render(); const t = document.getElementById('agtext'); if (t && view.agText) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
     if (a === 'agoraReload') { AG.posts = null; agoraDraw(); agoraLoad(true); return; }
     if (a === 'agoraTag') { if (gate('search')) return; openDetail(v); return; }
@@ -1700,7 +1775,7 @@
   $app.addEventListener('submit', (e) => { if (e.target.id === 'agform') { e.preventDefault(); agoraSend(); } else if (e.target.classList.contains('ag-cform')) { e.preventDefault(); agoraComment(e.target); } });
   $app.addEventListener('change', (e) => { if (e.target.id === 'agtag') view.agTag = e.target.value; });
   $app.addEventListener('input', (e) => {
-    if (e.target.id === 'agtext') { view.agText = e.target.value; return; }
+    if (e.target.id === 'agtext') { view.agText = e.target.value; agoraSuggest(); return; }
     if (e.target.classList.contains('ag-cin')) { view.agC = e.target.value; return; }
     if (e.target.id !== 'q') return;
     view.q = e.target.value;
