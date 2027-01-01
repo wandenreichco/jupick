@@ -850,7 +850,7 @@
       }
     }
     const stamps = cur.hold
-      ? '<div class="stamp r" style="color:#16181D">매도</div><div class="stamp l">보류</div>'
+      ? '<div class="stamp r sell">매도</div><div class="stamp l keep">보류</div>'
       : '<div class="stamp r">매수</div><div class="stamp l">패스</div>';
     if (view.flipCode !== s.code) view.flipped = false;
     const h = S.holdings[s.code];
@@ -1168,7 +1168,7 @@
     }
     const actions = cur
       ? `<div class="actions${!cur.hold && S.holdings[cur.s.code] ? ' three' : ''}">
-          <button type="button" class="act pass" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}"><svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>${cur.hold ? '보류' : '패스'}</span></button>
+          <button type="button" class="act pass${cur.hold ? ' keep' : ''}" data-act="left" aria-label="${cur.hold ? '계속 보유하기' : '이 종목 넘기기'}"><svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>${cur.hold ? '보류' : '패스'}</span></button>
           ${!cur.hold && S.holdings[cur.s.code] ? '<button type="button" class="act have" data-act="sellCur" aria-label="가진 만큼 전부 팔기"><span>매도</span></button>' : ''}
           <button type="button" class="act go${cur.hold ? ' sell' : ''}" data-act="right" aria-label="${cur.hold ? '이 종목 팔기' : '이 종목 사기'}"${!cur.hold && S.cash < CFG.buyAmount ? ' data-short="1"' : ''}>${!marketDay() || (!cur.hold && S.cash < CFG.buyAmount) ? '' : '<svg class="ox" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>'}<span>${!marketDay() ? '휴장 · ' + nextTradingDay().label + '에 열려요' : cur.hold ? '매도' : S.cash < CFG.buyAmount ? '오늘 돈 다 썼어요' : '매수'}</span></button>
         </div>`
@@ -1578,7 +1578,21 @@
     const el = document.getElementById('card');
     if (!el) return;
     const stR = el.querySelector('.stamp.r'), stL = el.querySelector('.stamp.l');
-    let sx = 0, sy = 0, dx = 0, dy = 0, drag = false, t0 = 0;
+    let sx = 0, sy = 0, dx = 0, dy = 0, drag = false, t0 = 0, armed = 0;
+    const acts = document.querySelector('.actions');
+    // The buttons follow the drag: the side you pull toward grows, the other fades.
+    const pull = (r, l, arm) => {
+      if (stR) { stR.style.opacity = r; stR.style.scale = (0.7 + 0.3 * r).toFixed(3); }
+      if (stL) { stL.style.opacity = l; stL.style.scale = (0.7 + 0.3 * l).toFixed(3); }
+      el.style.setProperty('--pr', r); el.style.setProperty('--pl', l);
+      if (acts) {
+        acts.style.setProperty('--pr', r); acts.style.setProperty('--pl', l);
+        acts.classList.toggle('pulling', r > 0 || l > 0);
+        acts.classList.toggle('arm-r', arm > 0); acts.classList.toggle('arm-l', arm < 0);
+      }
+      if (arm && arm !== armed && navigator.vibrate) { try { navigator.vibrate(8); } catch {} }
+      armed = arm;
+    };
     el.addEventListener('pointerdown', (e) => {
       if (view.busy || (e.target.closest && e.target.closest('button, a'))) return;
       el.classList.remove('nudge');
@@ -1590,8 +1604,9 @@
       if (!drag) return;
       dx = e.clientX - sx; dy = e.clientY - sy;
       el.style.transform = `translate(${dx}px, ${Math.min(dy, 0) * 0.5}px) rotate(${(dx / 18).toFixed(1)}deg)`;
-      if (stR) stR.style.opacity = Math.max(0, Math.min(1, dx / 80));
-      if (stL) stL.style.opacity = Math.max(0, Math.min(1, -dx / 80));
+      const far0 = Math.min(90, (el.offsetWidth || 340) * 0.26);
+      const r = Math.max(0, Math.min(1, dx / far0)), l = Math.max(0, Math.min(1, -dx / far0));
+      pull(+r.toFixed(3), +l.toFixed(3), r >= 1 ? 1 : l >= 1 ? -1 : 0);
     });
     const end = (e) => {
       if (!drag) return;
@@ -1607,7 +1622,7 @@
       else {
         el.classList.add('back');
         el.style.transform = '';
-        [stR, stL].forEach((s) => s && (s.style.opacity = 0));
+        pull(0, 0, 0);
         if (!cancelled && Math.abs(dx) < 8 && Math.abs(dy) < 8) flipCard();
       }
     };
