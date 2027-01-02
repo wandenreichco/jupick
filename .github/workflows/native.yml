@@ -1,0 +1,105 @@
+name: Build store apps
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['native/**', '!native/store/**', '.github/workflows/native.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JUPICK_METRICS: '0'
+  JUPICK_OPEN: '1'
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults: { run: { working-directory: native } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: native/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle, cache-dependency-path: 'native/android/**/*.gradle*' }
+      - run: npm ci && npm run sync
+      - name: Build a test APK and an unsigned release bundle
+        working-directory: native/android
+        run: |
+          # Maven Central sometimes answers 429 (too many requests) to shared runners; fetch the libraries with
+          # pauses in between. The build itself then runs once, so a real build error still fails right away.
+          for wait in 20 60 120 0; do
+            ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath -q > /dev/null && break
+            sleep "$wait"
+          done
+          ./gradlew --no-daemon assembleDebug bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            native/android/app/build/outputs/apk/debug/*.apk
+            native/android/app/build/outputs/bundle/release/*.aab
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Open the app on an emulator and take screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: bash native/scripts/android-shots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-shots, path: shots, if-no-files-found: ignore }
+
+  ios:
+    # The arm64 macOS runners were out of capacity on 2026-12-29; the Intel ones have the same Xcode 26.
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    defaults: { run: { working-directory: native } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: native/package-lock.json }
+      - run: npm ci && npm run sync
+      - name: Build for the simulator (no signing)
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Open the app on a simulator and take screenshots
+        run: bash scripts/ios-shots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-shots, path: native/shots, if-no-files-found: ignore }
+
+  # Puts the screenshots on the pull request branch, where a reviewer can see them without downloading artifacts.
+  shots:
+    needs: [android, ios]
+    if: always() && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The branch tip, not the commit that was built: an earlier run may have pushed its screenshots since.
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*-shots', path: native/store/shots, merge-multiple: true }
+      - run: |
+          git config user.name "jupick-bot"
+          git config user.email "jupick-bot@users.noreply.github.com"
+          git add native/store/shots
+          git diff --cached --quiet && exit 0
+          git commit -m "Store app screenshots"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
